@@ -132,10 +132,36 @@
   </header>
 
   <!-- ==================== MAIN CONTAINER ==================== -->
-  <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-8">
+ <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-8">
+
+    <!-- ==================== VIEW 0: DIRECT ROOM LOADING ==================== -->
+    <section id="view-loading" class="hidden max-w-md mx-auto py-16 text-center">
+      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-8 space-y-4">
+        <div class="w-12 h-12 mx-auto rounded-full border-4 border-indigo-100 border-t-indigo-600 animate-spin"></div>
+        <h2 class="text-lg font-black text-slate-800">正在連線至觀測站…</h2>
+        <p class="text-xs sm:text-sm text-slate-500">請稍候，馬上為你開啟現場連線區</p>
+      </div>
+    </section>
+
+    <script>
+      // 在頁面渲染前先判斷是否帶入 ?room= 參數，避免學生端閃過首頁
+      (function () {
+        var hasRoom = false;
+        try {
+          hasRoom = Boolean((new URLSearchParams(window.location.search).get('room') || '').trim());
+        } catch (e) {}
+        if (hasRoom) {
+          document.getElementById('view-loading').classList.remove('hidden');
+        }
+        window.__INITIAL_HAS_ROOM__ = hasRoom;
+      })();
+    </script>
 
     <!-- ==================== VIEW 1: LANDING PAGE ==================== -->
     <section id="view-landing" class="max-w-3xl mx-auto py-4 sm:py-8">
+    <script>
+      if (!window.__INITIAL_HAS_ROOM__) document.getElementById('view-landing').classList.remove('hidden');
+    </script>
       <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-10 space-y-8">
         <!-- Hero Banner -->
         <div class="text-center space-y-3">
@@ -741,37 +767,42 @@
 
   <!-- ==================== QR CODE & SHARE MODAL ==================== -->
   <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="animate-modal-pop w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
-      <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex items-center justify-between">
-        <h3 class="font-black text-base sm:text-lg">邀請特派員現場連線</h3>
-        <button id="qr-modal-close" type="button" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">✕</button>
+    <div class="animate-modal-pop w-full max-w-sm max-h-[85vh] flex flex-col bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-5 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex items-center justify-between shrink-0">
+        <h3 class="font-black text-base">邀請特派員現場連線</h3>
+        <button
+          id="qr-modal-close"
+          type="button"
+          aria-label="關閉"
+          class="w-8 h-8 rounded-full bg-white/25 hover:bg-white/40 text-white font-black text-sm flex items-center justify-center transition-all cursor-pointer"
+        >✕</button>
       </div>
-      <div class="p-6 text-center space-y-5">
+      <div class="p-4 sm:p-5 text-center space-y-3.5 overflow-y-auto">
         <div>
-          <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">本台連線代碼</div>
-          <div id="qr-modal-code" class="text-3xl sm:text-4xl font-black text-indigo-700 tracking-wider mt-1">VOTE-0000</div>
+          <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">本台連線代碼</div>
+          <div id="qr-modal-code" class="text-2xl sm:text-3xl font-black text-indigo-700 tracking-wider mt-0.5">VOTE-0000</div>
         </div>
-        <div class="inline-flex p-4 bg-white rounded-2xl border-2 border-indigo-100 shadow-md">
-          <div id="qr-code-container" class="w-[200px] h-[200px] flex items-center justify-center"></div>
+        <div class="inline-flex p-2.5 bg-white rounded-2xl border-2 border-indigo-100 shadow-sm">
+          <div id="qr-code-container" class="w-[152px] h-[152px] flex items-center justify-center"></div>
         </div>
-        <div class="space-y-2.5">
-          <div class="grid grid-cols-2 gap-2.5">
+        <div class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
             <button
               id="btn-copy-room-code"
               type="button"
-              class="w-full py-3 px-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs sm:text-sm active:scale-[0.98] transition-all cursor-pointer"
+              class="w-full py-2 px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs sm:text-sm active:scale-[0.98] transition-all cursor-pointer"
             >
               複製代碼
             </button>
             <button
               id="btn-copy-student-link"
               type="button"
-              class="w-full py-3 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer"
+              class="w-full py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-sm active:scale-[0.98] transition-all cursor-pointer"
             >
               複製網址
             </button>
           </div>
-          <p class="text-xs text-slate-400">
+          <p class="text-[11px] text-slate-400">
             學生掃描 QR Code 或點開網址會直接進入「現場連線區」
           </p>
           <div id="qr-dispatch-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
@@ -779,39 +810,41 @@
           </div>
         </div>
 
-        <!-- Teacher Private Return Info (PIN masked by default for safe classroom projection) -->
-        <div id="qr-teacher-return-box" class="text-left p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-black text-slate-700 flex items-center gap-1">
+        <!-- Teacher Private Return Info (Collapsible to keep modal compact) -->
+        <details id="qr-teacher-return-box" class="text-left rounded-2xl bg-slate-50 border border-slate-200/90 p-3">
+          <summary class="text-xs font-black text-slate-700 cursor-pointer select-none flex items-center justify-between gap-2">
+            <span class="flex items-center gap-1">
               <span>🔑</span>
-              <span>主播返回備用資訊</span>
+              <span>主播返回備用資訊（點此展開）</span>
             </span>
-            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">投影時密碼預設隱藏</span>
-          </div>
-          <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
-            <div class="min-w-0">
-              <div class="text-[10px] font-bold text-slate-400">管理密碼</div>
-              <div id="qr-teacher-pin-value" class="text-sm font-black text-indigo-700 tracking-widest truncate">••••</div>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">密碼預設隱藏</span>
+          </summary>
+          <div class="mt-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-1.5">
+              <div class="min-w-0">
+                <div class="text-[10px] font-bold text-slate-400">管理密碼</div>
+                <div id="qr-teacher-pin-value" class="text-sm font-black text-indigo-700 tracking-widest truncate">••••</div>
+              </div>
+              <button
+                id="btn-toggle-qr-pin"
+                type="button"
+                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer shrink-0"
+              >
+                👁️ 顯示
+              </button>
             </div>
             <button
-              id="btn-toggle-qr-pin"
+              id="btn-copy-teacher-link"
               type="button"
-              class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer shrink-0"
+              class="w-full py-2 px-3 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold transition-all cursor-pointer"
             >
-              👁️ 顯示
+              複製主播專用返回網址
             </button>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              同一瀏覽器重開會自動辨識身分；換電腦時輸入代碼＋密碼即可返回主播室。
+            </p>
           </div>
-          <button
-            id="btn-copy-teacher-link"
-            type="button"
-            class="w-full py-2 px-3 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold transition-all cursor-pointer"
-          >
-            複製主播專用返回網址
-          </button>
-          <p class="text-[11px] text-slate-400 leading-relaxed">
-            同一瀏覽器重整或重開返回連結會自動辨識身分；換電腦時輸入連線代碼＋管理密碼即可回到主播室。
-          </p>
-        </div>
+        </details>
       </div>
     </div>
   </div>
@@ -1968,7 +2001,7 @@
 
       currentView = viewName;
       const header = document.getElementById('app-header');
-      ['landing', 'builder', 'student', 'teacher'].forEach((v) => {
+      ['loading', 'landing', 'builder', 'student', 'teacher'].forEach((v) => {
         const el = document.getElementById(`view-${v}`);
         if (el) el.classList.toggle('hidden', v !== viewName);
       });
@@ -2323,8 +2356,8 @@
         try {
           new QRCode(container, {
             text: shareUrl,
-            width: 196,
-            height: 196,
+            width: 148,
+            height: 148,
             colorDark: '#312e81',
             colorLight: '#ffffff',
             correctLevel: QRCode.CorrectLevel.M
@@ -3875,8 +3908,9 @@
             showView('teacher');
             refreshActiveView(true);
           } else {
-            showToast(`觀測站「${code}」已開啟！快點「分享 / QR」邀請學生連線吧`, 'success');
+            showToast(`觀測站「${code}」已開啟，快點「分享 / QR」邀請學生連線吧！`, 'success');
             enterRoom(code, 'teacher');
+            openQrModal();
           }
         } finally {
           saveBtn.disabled = false;
