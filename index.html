@@ -109,8 +109,7 @@
           type="button"
           class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 cursor-pointer"
         >
-          <span>📱</span>
-          <span>分享 / QR</span>
+          <span>分享代碼/QR Code</span>
         </button>
         <button
           id="btn-sound-toggle"
@@ -3908,7 +3907,7 @@
             showView('teacher');
             refreshActiveView(true);
           } else {
-            showToast(`觀測站「${code}」已開啟，快點「分享 / QR」邀請學生連線吧！`, 'success');
+            showToast(`觀測站「${code}」已開啟，快點邀請學生連線吧！`, 'success');
             enterRoom(code, 'teacher');
             openQrModal();
           }
