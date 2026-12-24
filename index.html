@@ -1,0 +1,4118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>風向觀測站</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tone.js for gentle synthesized UI sound effects (no external audio URLs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- QRCode.js for instant room QR code generation -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', '"Inter"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+    }
+
+    @keyframes modalPop {
+      0% { opacity: 0; transform: scale(0.94) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .animate-modal-pop {
+      animation: modalPop 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Smooth width transitions for live voting bars */
+    .vote-bar-fill {
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 antialiased overflow-x-hidden flex flex-col">
+
+  <!-- ==================== TOP NAVIGATION BAR (Hidden on Landing) ==================== -->
+  <header id="app-header" class="hidden sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand & Room Info -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center shadow-md shrink-0">
+          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+            <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+            <circle cx="12" cy="12" r="2" />
+            <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+            <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 id="header-room-title" class="text-sm sm:text-base font-bold text-slate-800 truncate">
+            風向觀測站
+          </h1>
+          <div class="flex items-center gap-2 text-[11px] text-slate-500">
+            <span class="inline-flex items-center gap-1">
+              <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="sync-text">連線中...</span>
+            </span>
+            <span>・</span>
+            <span class="font-bold text-indigo-600">連線代碼：<span id="header-room-code">----</span></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Role Switcher (Teacher mode only; hidden when students join directly) -->
+      <div id="role-switcher" class="flex items-center gap-1 bg-slate-100 p-1 rounded-2xl border border-slate-200/80">
+        <button
+          id="nav-teacher-btn"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-sm"
+        >
+          🎙️ 主播室
+        </button>
+        <button
+          id="nav-student-btn"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-800"
+        >
+          📡 現場連線區
+        </button>
+      </div>
+
+      <!-- Student-only mode badge (shown when locked to student view) -->
+      <div id="student-only-badge" class="hidden inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs sm:text-sm font-bold">
+        <span>📡</span>
+        <span>特派員連線中</span>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2">
+        <button
+          id="btn-open-qr"
+          type="button"
+          class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>📱</span>
+          <span>分享 / QR</span>
+        </button>
+        <button
+          id="btn-sound-toggle"
+          type="button"
+          class="p-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-xs font-bold transition-all cursor-pointer"
+          title="開關音效"
+        >
+          <span id="sound-icon">🔊</span>
+        </button>
+        <button
+          id="btn-go-home"
+          type="button"
+          class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 text-xs sm:text-sm font-semibold transition-all cursor-pointer"
+        >
+          🏠 首頁
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTAINER ==================== -->
+  <main class="flex-1 w-full max-w-6xl mx-auto px-4 py-6 sm:py-8">
+
+    <!-- ==================== VIEW 1: LANDING PAGE ==================== -->
+    <section id="view-landing" class="max-w-3xl mx-auto py-4 sm:py-8">
+      <div class="bg-white rounded-3xl shadow-sm border border-slate-200/80 p-6 sm:p-10 space-y-8">
+        <!-- Hero Banner -->
+        <div class="text-center space-y-3">
+          <div class="inline-flex items-center text-indigo-700 text-3xl">🌤️</div>
+          <h1 class="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+            風向觀測站
+          </h1>
+          <p class="text-sm sm:text-base text-slate-500 max-w-xl mx-auto leading-relaxed">
+            老師開啟觀測站建立觀測項目，學生進入觀測站回報想法，全班風向即時更新！
+          </p>
+        </div>
+
+        <!-- Two Main Entry Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
+          <!-- Card 1: Teacher Create / Dedicated Re-entry Channel -->
+          <div class="p-6 rounded-3xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-600 text-white shadow-xl shadow-indigo-200 flex flex-col justify-between gap-5">
+            <div class="space-y-3">
+              <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center text-2xl backdrop-blur-sm">
+                🎙️
+              </div>
+              <h2 class="text-xl font-black">主播專用通道（教師）</h2>
+              <p class="text-sm text-indigo-100 leading-relaxed">
+                建立觀測站並產生 QR Code；若不小心關閉頁面或換電腦，也能從這裡安全返回主播室。
+              </p>
+            </div>
+            <div class="space-y-2.5">
+              <button
+                id="btn-landing-create"
+                type="button"
+                class="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 text-sm font-black shadow-sm active:scale-[0.98] transition-all cursor-pointer"
+              >
+                ➕ 開啟新的觀測站 →
+              </button>
+              <button
+                id="btn-landing-reenter"
+                type="button"
+                class="w-full py-2.5 px-4 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-xs sm:text-sm font-bold active:scale-[0.98] transition-all cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <span>🔑</span>
+                <span>回到已開啟的觀測站主播室</span>
+                <span id="landing-owned-count" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-amber-950 text-[10px] font-black leading-none">0</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Card 2: Instant Demo Mode -->
+          <button
+            id="btn-landing-demo"
+            type="button"
+            class="group text-left p-6 rounded-3xl bg-amber-50/40 hover:bg-white border-2 border-amber-200 hover:border-amber-400 hover:shadow-lg transition-all flex flex-col justify-between gap-5 cursor-pointer active:scale-[0.98]"
+          >
+            <div class="space-y-3">
+              <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center text-2xl group-hover:scale-110 transition-transform">
+                🎮
+              </div>
+              <h2 class="text-xl font-black text-slate-800">範例觀測站</h2>
+              <p class="text-sm text-slate-500 leading-relaxed">
+                內建「AI 進入校園」3 題範例與 10 位特派員模擬回報，馬上體驗單題觀測與風向變化比一比！
+              </p>
+            </div>
+            <span class="inline-flex items-center gap-1.5 text-sm font-bold text-amber-600 group-hover:translate-x-1 transition-transform">
+              進入範例主播室 →
+            </span>
+          </button>
+        </div>
+
+        <!-- Secondary Student Join by Code -->
+        <div class="pt-5 border-t border-slate-100">
+          <form id="landing-join-form" class="flex flex-col sm:flex-row items-center justify-center gap-2.5 max-w-md mx-auto">
+            <span class="text-xs sm:text-sm text-slate-500 whitespace-nowrap font-medium">特派員有連線代碼？</span>
+            <div class="flex w-full sm:w-auto flex-1 gap-2">
+              <input
+                id="landing-room-input"
+                type="text"
+                maxlength="24"
+                placeholder="輸入主播提供的代碼"
+                class="flex-1 min-w-0 rounded-xl border border-slate-300 bg-slate-50/70 focus:bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 uppercase placeholder:normal-case placeholder:font-normal focus:border-emerald-500 focus:ring-4 focus:ring-emerald-100 outline-none transition-all"
+              />
+              <button
+                id="btn-landing-join-submit"
+                type="submit"
+                class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-white text-sm font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-[0.98]"
+              >
+                現場連線
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: TEACHER ROOM BUILDER ==================== -->
+    <section id="view-builder" class="hidden max-w-3xl mx-auto space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <button
+          id="btn-builder-back"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-sm font-bold cursor-pointer"
+        >
+          ← 返回
+        </button>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-bold text-slate-400">快速套用範本：</span>
+          <button
+            type="button"
+            data-template="beforeAfter"
+            class="template-btn px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold border border-indigo-200 cursor-pointer"
+          >
+            討論前 vs 討論後
+          </button>
+          <button
+            type="button"
+            data-template="multiTopic"
+            class="template-btn px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold border border-emerald-200 cursor-pointer"
+          >
+            立場題 + 行動題
+          </button>
+        </div>
+      </div>
+
+      <form id="room-builder-form" class="space-y-6">
+        <!-- Room Basic Settings -->
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 sm:p-8 space-y-5">
+          <div class="flex items-center gap-2.5">
+            <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black text-sm">1</span>
+            <h2 class="text-lg sm:text-xl font-black text-slate-800" id="builder-heading">設定觀測站資訊</h2>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="sm:col-span-2">
+              <label for="builder-room-title" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1.5">
+                觀測站名稱 <span class="text-rose-500">*</span>
+              </label>
+              <input
+                id="builder-room-title"
+                type="text"
+                required
+                maxlength="40"
+                placeholder="請輸入觀測站名稱（例如：五年二班・班遊地點與規則討論）"
+                class="w-full rounded-2xl border border-slate-300 px-4 py-3 text-sm sm:text-base text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+              />
+            </div>
+            <div>
+              <label for="builder-room-code" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1.5">
+                連線代碼 <span class="text-rose-500">*</span>
+              </label>
+              <div class="flex gap-1.5">
+                <input
+                  id="builder-room-code"
+                  type="text"
+                  required
+                  maxlength="20"
+                  class="w-full rounded-2xl border border-slate-300 px-3.5 py-3 text-sm font-extrabold text-indigo-700 uppercase focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+                />
+                <button
+                  id="btn-regen-code"
+                  type="button"
+                  title="重新產生代碼"
+                  class="px-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold cursor-pointer shrink-0"
+                >
+                  🎲
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Teacher Dedicated Re-entry PIN -->
+          <div id="builder-pin-section" class="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4 items-start">
+            <div>
+              <label id="builder-pin-label" for="builder-room-pin" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1.5">
+                🔑 主播管理密碼 <span id="builder-pin-required" class="text-rose-500">*</span>
+              </label>
+              <div class="flex gap-1.5">
+                <input
+                  id="builder-room-pin"
+                  type="text"
+                  inputmode="text"
+                  maxlength="12"
+                  placeholder="4～12 碼英數"
+                  class="w-full rounded-2xl border border-indigo-200 bg-indigo-50/40 px-3.5 py-2.5 text-sm font-extrabold text-indigo-900 tracking-wider focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+                />
+                <button
+                  id="btn-regen-pin"
+                  type="button"
+                  title="重新產生密碼"
+                  class="px-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-sm font-bold cursor-pointer shrink-0"
+                >
+                  🎲
+                </button>
+              </div>
+            </div>
+            <div class="sm:col-span-2 sm:pt-7">
+              <p id="builder-pin-hint" class="text-xs text-slate-500 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 py-2.5">
+                若不小心關閉網頁，從首頁「主播專用通道 → 回到已開啟的觀測站主播室」即可直接進入；只有更換裝置（或使用無痕視窗）時才需要輸入連線代碼與這組密碼，請先記下來喔！（密碼會加密保存）
+              </p>
+            </div>
+          </div>
+
+          <!-- Initial Student Dispatch Mode (only shown when creating a new room) -->
+          <div id="builder-dispatch-section" class="pt-4 border-t border-slate-100 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs sm:text-sm font-bold text-slate-700">📡 開啟後的連線導播控制方式</span>
+              <span class="text-[11px] text-slate-400">進入主播室後隨時可即時切換</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <label class="cursor-pointer">
+                <input type="radio" name="builder-init-dispatch" value="all" class="sr-only peer" />
+                <div class="p-3 rounded-2xl border-2 border-slate-200 bg-slate-50/70 text-slate-700 peer-checked:border-indigo-500 peer-checked:bg-indigo-50 peer-checked:text-indigo-900 transition-all h-full">
+                  <div class="text-xs sm:text-sm font-black">🔓 開放全部題目</div>
+                  <div class="text-[11px] opacity-80 mt-0.5">特派員一次看到所有題目自由回報</div>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="builder-init-dispatch" value="single_first" class="sr-only peer" />
+                <div class="p-3 rounded-2xl border-2 border-slate-200 bg-slate-50/70 text-slate-700 peer-checked:border-emerald-500 peer-checked:bg-emerald-50 peer-checked:text-emerald-900 transition-all h-full">
+                  <div class="text-xs sm:text-sm font-black">🎯 逐題連線（從第 1 題開始）</div>
+                  <div class="text-[11px] opacity-80 mt-0.5">特派員只能看到目前連線的那一題</div>
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="builder-init-dispatch" value="paused" checked class="sr-only peer" />
+                <div class="p-3 rounded-2xl border-2 border-slate-200 bg-slate-50/70 text-slate-700 peer-checked:border-amber-500 peer-checked:bg-amber-50 peer-checked:text-amber-900 transition-all h-full">
+                  <div class="text-xs sm:text-sm font-black">⏸️ 暫停連線</div>
+                  <div class="text-[11px] opacity-80 mt-0.5">特派員先等候，由主播手動切換連線</div>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Questions Builder Section -->
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black text-sm">2</span>
+              <h2 class="text-lg sm:text-xl font-black text-slate-800">設計觀測題目與選項</h2>
+            </div>
+            <button
+              id="btn-add-question"
+              type="button"
+              class="px-4 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-bold transition-all cursor-pointer active:scale-95"
+            >
+              ➕ 新增一題
+            </button>
+          </div>
+
+          <div id="builder-questions-list" class="space-y-4"></div>
+        </div>
+
+        <!-- Submit Builder Form -->
+        <div class="flex justify-end pt-2">
+          <button
+            id="btn-save-room"
+            type="submit"
+            class="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white font-black text-sm sm:text-base shadow-lg shadow-indigo-200 active:scale-[0.98] transition-all cursor-pointer"
+          >
+            🚀 開啟觀測站並進入主播室
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ==================== VIEW 3: STUDENT VOTING VIEW ==================== -->
+    <section id="view-student" class="hidden max-w-2xl mx-auto space-y-6">
+      <!-- Student Identity & Progress Card -->
+      <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div class="flex-1">
+            <label for="student-nickname-input" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1.5">
+              座號或暱稱 <span class="text-rose-500">*</span>
+            </label>
+            <input
+              id="student-nickname-input"
+              type="text"
+              required
+              maxlength="20"
+              placeholder="例如：05號"
+              class="w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm sm:text-base text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none transition-all"
+            />
+          </div>
+          <div class="shrink-0 px-4 py-2.5 rounded-2xl bg-indigo-50 border border-indigo-200/80 text-center">
+            <div id="student-progress-label" class="text-[11px] font-bold text-indigo-500">作答進度</div>
+            <div id="student-progress-all-wrap" class="text-lg font-black text-indigo-700 leading-tight">
+              <span id="student-progress-done">0</span> / <span id="student-progress-total">0</span>
+            </div>
+            <div id="student-progress-single-wrap" class="hidden space-y-0.5">
+              <div id="student-progress-single-status" class="text-sm font-black text-amber-600 leading-tight">尚未作答</div>
+              <div id="student-progress-single-sub" class="text-[10px] font-bold text-slate-400">累計 0 / 0 題</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Identity persistence status & shared-tablet switch button -->
+        <div class="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div class="space-y-1">
+            <div
+              id="student-restored-badge"
+              class="hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold"
+            >
+              <span>✓</span>
+              <span id="student-restored-text">已自動帶回本裝置的作答紀錄</span>
+            </div>
+            <p id="student-identity-note" class="text-[11px] text-slate-400 leading-relaxed">
+              同一個瀏覽器（非無痕）會保留你的匿名身分，重整或重開連結會自動帶回紀錄；修改後重送會直接覆蓋原票。
+            </p>
+          </div>
+          <button
+            id="btn-next-student"
+            type="button"
+            class="self-start sm:self-center shrink-0 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-bold transition-all cursor-pointer active:scale-95"
+          >
+            🔄 清除／換下一位同學
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Dispatch Status Banner -->
+      <div id="student-dispatch-banner" class="hidden rounded-2xl px-4 py-3 border flex flex-wrap items-center justify-between gap-2 shadow-sm transition-all">
+        <div class="flex items-center gap-2 text-xs sm:text-sm font-bold">
+          <span id="student-dispatch-dot" class="relative flex h-2.5 w-2.5 shrink-0">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <span id="student-dispatch-text">主播室連線中：第 1 題</span>
+        </div>
+        <span id="student-dispatch-hint" class="text-[11px] font-semibold opacity-80">
+          主播切換下一題時畫面會自動即時更新
+        </span>
+      </div>
+
+      <!-- Student Questions List -->
+      <div id="student-questions-container" class="space-y-6"></div>
+    </section>
+
+    <!-- ==================== VIEW 4: TEACHER LIVE DASHBOARD ==================== -->
+    <section id="view-teacher" class="hidden space-y-6">
+      <!-- Top Stats, Completion Progress Card & Quick Actions -->
+      <div class="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.75fr)_minmax(0,1.75fr)] gap-2.5 sm:gap-3 items-stretch">
+        <div class="col-span-1 sm:col-span-2 md:col-span-1 bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-sm flex flex-col justify-center">
+          <div class="text-[11px] lg:text-xs font-bold text-slate-400 whitespace-nowrap">特派員人數</div>
+          <div class="text-2xl lg:text-3xl font-black text-indigo-700 mt-1" id="stat-participants">0</div>
+        </div>
+        <div class="col-span-1 sm:col-span-2 md:col-span-1 bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-sm flex flex-col justify-center">
+          <div class="text-[11px] lg:text-xs font-bold text-slate-400 whitespace-nowrap">累計回報數</div>
+          <div class="text-2xl lg:text-3xl font-black text-emerald-600 mt-1" id="stat-total-votes">0</div>
+        </div>
+        <div class="col-span-1 sm:col-span-2 md:col-span-1 bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-sm flex flex-col justify-center">
+          <div class="text-[11px] lg:text-xs font-bold text-slate-400 whitespace-nowrap">觀測題數</div>
+          <div class="text-2xl lg:text-3xl font-black text-slate-800 mt-1" id="stat-question-count">0</div>
+        </div>
+
+        <!-- Live Completion Progress Card -->
+        <div class="col-span-3 sm:col-span-3 md:col-span-1 bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-sm flex flex-col justify-between gap-2">
+          <div class="flex items-center justify-between gap-1.5">
+            <span id="stat-progress-label" class="text-[11px] lg:text-xs font-bold text-slate-500 truncate">本題回報進度</span>
+            <span id="stat-progress-pct" class="px-1.5 lg:px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-black shrink-0">0%</span>
+          </div>
+          <div class="space-y-1.5">
+            <div id="stat-progress-value" class="text-lg lg:text-2xl font-black text-slate-800 leading-tight whitespace-nowrap">0 / 0 人</div>
+            <div class="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+              <div id="stat-progress-bar" class="vote-bar-fill h-full rounded-full bg-indigo-500" style="width: 0%;"></div>
+            </div>
+          </div>
+          <div id="stat-progress-sub" class="text-[11px] font-semibold text-slate-400 truncate">等待特派員連線回報...</div>
+        </div>
+
+        <!-- Host Action Controls -->
+        <div class="col-span-3 sm:col-span-3 md:col-span-1 bg-white rounded-2xl border border-slate-200/80 p-2.5 lg:p-3.5 shadow-sm flex flex-col justify-between gap-2">
+          <button
+            id="btn-edit-room"
+            type="button"
+            class="w-full py-2 px-2.5 lg:px-3 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/80 text-indigo-700 text-xs font-bold transition-all cursor-pointer active:scale-[0.98] whitespace-nowrap"
+          >
+            ✏️ 編輯 / 新增題目
+          </button>
+          <button
+            id="btn-toggle-blind"
+            type="button"
+            class="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5"
+          >
+            <span class="text-xs sm:text-sm font-black whitespace-nowrap">📺 進廣告</span>
+            <span class="text-[11px] font-bold text-amber-50 whitespace-nowrap">隱藏票數與報告</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Teacher Live Question Dispatch Control Bar -->
+      <div id="teacher-dispatch-bar" class="bg-white rounded-3xl border-2 border-emerald-200/80 shadow-sm p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black">
+              <span>📡</span>
+              <span>連線導播台</span>
+            </span>
+            <span id="dispatch-status-text" class="text-xs sm:text-sm font-bold text-slate-700">
+              目前模式：開放全部題目（特派員可自由回報）
+            </span>
+          </div>
+          <span class="text-[11px] font-semibold text-slate-400">
+            點擊題號後，所有現場連線區畫面會即時同步切換，無須重整
+          </span>
+        </div>
+        <div id="dispatch-buttons-list" class="flex flex-wrap items-center gap-2"></div>
+      </div>
+
+      <!-- Teacher Dashboard Mode Tabs -->
+      <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            data-dtab="single"
+            class="dtab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow-sm transition-all cursor-pointer"
+          >
+            📊 各題即時觀測
+          </button>
+          <button
+            type="button"
+            data-dtab="compare"
+            class="dtab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition-all cursor-pointer flex items-center gap-1.5"
+          >
+            <span>⚖️</span>
+            <span>風向變化比一比</span>
+          </button>
+          <button
+            type="button"
+            data-dtab="overview"
+            class="dtab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition-all cursor-pointer"
+          >
+            📋 觀測紀錄表
+          </button>
+        </div>
+
+        <!-- Flat Broadcast Status Indicator (non-interactive) -->
+        <div
+          id="blind-mode-banner"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-bold shrink-0"
+        >
+          <span class="relative flex h-2 w-2 shrink-0">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span>
+          </span>
+          <span>播報中</span>
+        </div>
+      </div>
+
+      <!-- ==================== SUB-TAB A: SINGLE QUESTION LIVE RESULTS ==================== -->
+      <div id="dtab-panel-single" class="space-y-5">
+        <div id="single-question-pills" class="flex flex-wrap items-center gap-2"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Left: Live Bar Chart Card -->
+          <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-5">
+            <div class="flex items-start justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2 mb-2">
+                  <span id="single-q-badge" class="inline-block px-2.5 py-1 rounded-lg bg-indigo-100 text-indigo-700 text-xs font-black">
+                    第 1 題
+                  </span>
+                  <button
+                    id="btn-single-dispatch-this"
+                    type="button"
+                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer active:scale-95 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700"
+                  >
+                    📤 切換連線這題
+                  </button>
+                </div>
+                <h2 id="single-q-title" class="text-lg sm:text-xl font-black text-slate-800 leading-snug"></h2>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-bold text-slate-400">本題票數</div>
+                <div id="single-q-total" class="text-2xl font-black text-indigo-600">0</div>
+              </div>
+            </div>
+
+            <div id="single-chart-bars" class="space-y-4"></div>
+          </div>
+
+          <!-- Right: Student Reasons Wall -->
+          <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-base sm:text-lg font-black text-slate-800 flex items-center gap-2">
+                <span>📝</span>
+                <span>觀測報告</span>
+              </h3>
+              <button
+                id="btn-random-reason"
+                type="button"
+                class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-bold shadow-sm active:scale-95 transition-all cursor-pointer"
+              >
+                🎙️ 隨機現場連線
+              </button>
+            </div>
+
+            <div id="reasons-filter-pills" class="flex flex-wrap items-center gap-1.5"></div>
+            <div id="reasons-wall-list" class="space-y-3 max-h-[460px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== SUB-TAB B: REAL-TIME COMPARISON VIEW ==================== -->
+      <div id="dtab-panel-compare" class="hidden space-y-6">
+        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+            <div class="flex-1">
+              <label for="compare-left-select" class="block text-xs font-bold text-indigo-600 mb-1">
+                📌 基準題目（左 / 列）
+              </label>
+              <select
+                id="compare-left-select"
+                class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:border-indigo-500 outline-none"
+              ></select>
+            </div>
+            <div class="hidden sm:flex items-center justify-center pt-5 text-slate-400 font-black">
+              VS
+            </div>
+            <div class="flex-1">
+              <label for="compare-right-select" class="block text-xs font-bold text-violet-600 mb-1">
+                📌 比對題目（右 / 欄）
+              </label>
+              <select
+                id="compare-right-select"
+                class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-bold text-slate-800 focus:border-violet-500 outline-none"
+              ></select>
+            </div>
+          </div>
+
+          <button
+            id="btn-swap-compare"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold transition-all self-end md:self-center cursor-pointer shrink-0"
+          >
+            ⇄ 互換左右
+          </button>
+        </div>
+
+        <div id="compare-need-two" class="hidden bg-amber-50 border border-amber-200 rounded-3xl p-8 text-center space-y-3">
+          <div class="text-4xl">⚖️</div>
+          <h3 class="text-lg font-black text-amber-900">需要至少 2 題才能進行比對喔！</h3>
+          <p class="text-sm text-amber-800/80">請點擊右上方「✏️ 編輯 / 新增題目」再增加一題投票。</p>
+        </div>
+
+        <div id="compare-content-wrapper" class="space-y-6">
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="bg-white rounded-3xl border-2 border-indigo-100 shadow-sm p-6 space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-block px-2.5 py-0.5 rounded-lg bg-indigo-100 text-indigo-700 text-xs font-black mb-1.5" id="cmp-left-badge">第 1 題</span>
+                  <h3 id="cmp-left-title" class="text-base sm:text-lg font-black text-slate-800"></h3>
+                </div>
+                <span id="cmp-left-total" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 shrink-0">0 票</span>
+              </div>
+              <div id="cmp-left-bars" class="space-y-3.5"></div>
+            </div>
+
+            <div class="bg-white rounded-3xl border-2 border-violet-100 shadow-sm p-6 space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="inline-block px-2.5 py-0.5 rounded-lg bg-violet-100 text-violet-700 text-xs font-black mb-1.5" id="cmp-right-badge">第 2 題</span>
+                  <h3 id="cmp-right-title" class="text-base sm:text-lg font-black text-slate-800"></h3>
+                </div>
+                <span id="cmp-right-total" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 shrink-0">0 票</span>
+              </div>
+              <div id="cmp-right-bars" class="space-y-3.5"></div>
+              <p id="cmp-delta-hint" class="hidden text-xs text-violet-600 font-semibold bg-violet-50 px-3 py-2 rounded-xl">
+                ✨ 偵測到兩題選項相同，已自動在右側標示相較於基準題目的百分比增減幅度！
+              </p>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base sm:text-lg font-black text-slate-800 flex items-center gap-2">
+                  <span>🔀</span>
+                  <span>風向變化比一比・交叉比對矩陣（同一位同學的立場關聯）</span>
+                </h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                  統計「同時完成這兩題」的特派員。<strong>點擊任一個有數字的格子</strong>，即可並排查看這些同學在兩題傳回的觀測報告！
+                </p>
+              </div>
+              <span id="cmp-paired-count" class="px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">
+                雙題皆作答：0 人
+              </span>
+            </div>
+
+            <div id="cmp-matrix-container" class="overflow-x-auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== SUB-TAB C: INDIVIDUAL OVERVIEW TABLE ==================== -->
+      <div id="dtab-panel-overview" class="hidden bg-white rounded-3xl border border-slate-200/80 shadow-sm p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-base sm:text-lg font-black text-slate-800">📋 觀測紀錄表</h3>
+            <p class="text-xs text-slate-500">一眼看出每位特派員在不同題目的選項與理由變化</p>
+          </div>
+        </div>
+        <div id="overview-table-wrapper" class="overflow-x-auto"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== QR CODE & SHARE MODAL ==================== -->
+  <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal-pop w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex items-center justify-between">
+        <h3 class="font-black text-base sm:text-lg">邀請特派員現場連線</h3>
+        <button id="qr-modal-close" type="button" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+      <div class="p-6 text-center space-y-5">
+        <div>
+          <div class="text-xs font-bold text-slate-400 uppercase tracking-wider">本台連線代碼</div>
+          <div id="qr-modal-code" class="text-3xl sm:text-4xl font-black text-indigo-700 tracking-wider mt-1">VOTE-0000</div>
+        </div>
+        <div class="inline-flex p-4 bg-white rounded-2xl border-2 border-indigo-100 shadow-md">
+          <div id="qr-code-container" class="w-[200px] h-[200px] flex items-center justify-center"></div>
+        </div>
+        <div class="space-y-2.5">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button
+              id="btn-copy-room-code"
+              type="button"
+              class="w-full py-3 px-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-xs sm:text-sm active:scale-[0.98] transition-all cursor-pointer"
+            >
+              複製代碼
+            </button>
+            <button
+              id="btn-copy-student-link"
+              type="button"
+              class="w-full py-3 px-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs sm:text-sm shadow-md active:scale-[0.98] transition-all cursor-pointer"
+            >
+              複製網址
+            </button>
+          </div>
+          <p class="text-xs text-slate-400">
+            學生掃描 QR Code 或點開網址會直接進入「現場連線區」
+          </p>
+          <div id="qr-dispatch-status" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold">
+            📡 目前連線後將看到：全部題目
+          </div>
+        </div>
+
+        <!-- Teacher Private Return Info (PIN masked by default for safe classroom projection) -->
+        <div id="qr-teacher-return-box" class="text-left p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-black text-slate-700 flex items-center gap-1">
+              <span>🔑</span>
+              <span>主播返回備用資訊</span>
+            </span>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">投影時密碼預設隱藏</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold text-slate-400">管理密碼</div>
+              <div id="qr-teacher-pin-value" class="text-sm font-black text-indigo-700 tracking-widest truncate">••••</div>
+            </div>
+            <button
+              id="btn-toggle-qr-pin"
+              type="button"
+              class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer shrink-0"
+            >
+              👁️ 顯示
+            </button>
+          </div>
+          <button
+            id="btn-copy-teacher-link"
+            type="button"
+            class="w-full py-2 px-3 rounded-xl bg-white hover:bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold transition-all cursor-pointer"
+          >
+            複製主播專用返回網址
+          </button>
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            同一瀏覽器重整或重開返回連結會自動辨識身分；換電腦時輸入連線代碼＋管理密碼即可回到主播室。
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RANDOM REASON SPOTLIGHT MODAL ==================== -->
+  <div id="random-reason-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal-pop w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-6 py-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white flex items-center justify-between">
+        <h3 class="font-black text-base sm:text-lg">🎙️ 隨機現場連線報告</h3>
+        <button id="random-modal-close" type="button" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <span id="random-modal-option" class="px-3 py-1 rounded-full text-xs font-black"></span>
+          <span id="random-modal-author" class="text-xs font-bold text-slate-400"></span>
+        </div>
+        <div
+          id="random-modal-text"
+          class="p-5 rounded-2xl bg-amber-50/70 border border-amber-200/80 text-slate-800 text-base sm:text-lg font-medium leading-relaxed whitespace-pre-wrap"
+        ></div>
+        <div class="flex items-center justify-between gap-3 pt-2">
+          <button
+            id="btn-pick-another-reason"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 text-xs sm:text-sm font-bold cursor-pointer transition-all"
+          >
+            🎙️ 連線下一位
+          </button>
+          <button
+            id="random-modal-done"
+            type="button"
+            class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold cursor-pointer transition-all"
+          >
+            關閉
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CROSS-TAB PAIR DETAIL MODAL ==================== -->
+  <div id="pair-detail-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal-pop w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex items-center justify-between gap-3">
+        <div>
+          <h3 class="font-black text-base sm:text-lg">🔀 風向變化理由對照</h3>
+          <p id="pair-modal-subtitle" class="text-xs text-indigo-100 mt-0.5">共 0 位同學呈現這個組合</p>
+        </div>
+        <button id="pair-modal-close" type="button" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer shrink-0">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-black">
+          <span id="pair-modal-left-badge" class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-700"></span>
+          <span class="text-slate-400">→</span>
+          <span id="pair-modal-right-badge" class="px-3 py-1 rounded-full bg-violet-100 text-violet-700"></span>
+        </div>
+        <div id="pair-modal-list" class="space-y-3 max-h-[55vh] overflow-y-auto pr-1"></div>
+        <div class="flex justify-end pt-1">
+          <button
+            id="pair-modal-done"
+            type="button"
+            class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs sm:text-sm font-bold cursor-pointer transition-all"
+          >
+            關閉
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== NEXT STUDENT (SHARED TABLET) MODAL ==================== -->
+  <div id="next-student-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal-pop w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-6 py-4 bg-gradient-to-r from-slate-800 to-slate-700 text-white flex items-center justify-between">
+        <h3 class="font-black text-base sm:text-lg">🔄 清除畫面並換下一位同學？</h3>
+        <button id="next-student-modal-close" type="button" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <p class="text-sm text-slate-600 leading-relaxed">
+          這會清除本裝置上的作答畫面並建立新的匿名投票身分，讓下一位同學使用同一台平板或電腦投票。
+        </p>
+        <p class="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-2xl px-4 py-3 leading-relaxed">
+          ✓ 放心，上一位同學已經傳回的紀錄會完整保留在主播室中，不會被刪除！
+        </p>
+        <div class="flex items-center justify-end gap-2.5 pt-1">
+          <button
+            id="btn-cancel-next-student"
+            type="button"
+            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer transition-all"
+          >
+            取消
+          </button>
+          <button
+            id="btn-confirm-next-student"
+            type="button"
+            class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md cursor-pointer transition-all active:scale-95"
+          >
+            確認清除並換人
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TEACHER RE-ENTRY MODAL (Privacy-Safe Targeted Lookup) ==================== -->
+  <div id="teacher-reenter-modal" class="hidden fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="animate-modal-pop w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-100">
+      <div class="px-6 py-4 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex items-center justify-between">
+        <h3 id="reenter-modal-title" class="font-black text-base sm:text-lg">🔑 回到已開啟的觀測站主播室</h3>
+        <button id="teacher-reenter-modal-close" type="button" class="w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center cursor-pointer">✕</button>
+      </div>
+      <div class="p-6 max-h-[82vh] overflow-y-auto">
+        <!-- STEP 1: Own rooms only + manual code lookup -->
+        <div id="reenter-step-select" class="space-y-4">
+          <div id="reenter-search-wrap" class="hidden">
+            <label for="reenter-search-input" class="block text-xs font-bold text-slate-600 mb-1.5">
+              搜尋本瀏覽器開啟的觀測站
+            </label>
+            <input
+              id="reenter-search-input"
+              type="text"
+              maxlength="40"
+              placeholder="🔍 搜尋觀測站名稱或連線代碼..."
+              class="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:bg-white focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+            />
+          </div>
+
+          <div id="reenter-owned-section" class="hidden space-y-2">
+            <div class="text-xs font-black text-emerald-700 flex items-center gap-1.5">
+              <span>⚡</span>
+              <span>本瀏覽器開啟的主播室（點選直接進入）</span>
+            </div>
+            <div id="reenter-owned-list" class="space-y-2"></div>
+          </div>
+
+          <div id="reenter-empty-owned" class="hidden p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-1">
+            <div class="text-xs sm:text-sm font-bold text-slate-600">本瀏覽器目前沒有建立過的主播室</div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              為了保護各班隱私，這裡只會顯示您用這台裝置建立的站台。<br />若你是換電腦或使用無痕視窗，請在下方輸入連線代碼接手！
+            </p>
+          </div>
+
+          <div id="reenter-no-match" class="hidden p-4 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-1">
+            <div class="text-sm font-bold text-slate-600">找不到符合的觀測站</div>
+            <p class="text-xs text-slate-400">試試換個關鍵字，或在下方輸入連線代碼直接查詢</p>
+          </div>
+
+          <form id="reenter-manual-code-form" class="pt-4 border-t border-slate-100 space-y-2">
+            <label for="reenter-room-code" class="block text-xs font-bold text-slate-700">
+              🔐 換電腦／無痕視窗？輸入連線代碼接手：
+            </label>
+            <div class="flex gap-2">
+              <input
+                id="reenter-room-code"
+                type="text"
+                maxlength="24"
+                placeholder="例如：VOTE-1234"
+                class="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 text-sm font-bold text-indigo-700 uppercase placeholder:normal-case focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+              />
+              <button
+                id="btn-reenter-find-code"
+                type="submit"
+                class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-60 text-white text-xs sm:text-sm font-bold cursor-pointer transition-all shrink-0"
+              >
+                查詢並驗證 →
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-400">
+              輸入代碼後，系統僅會查詢該單一觀測站並請您驗證管理密碼，保護各班資訊安全。
+            </p>
+          </form>
+        </div>
+
+        <!-- STEP 2: Password verification -->
+        <form id="teacher-reenter-form" class="hidden space-y-4">
+          <div class="p-4 rounded-2xl bg-indigo-50/80 border border-indigo-200 space-y-1">
+            <div class="text-[11px] font-bold text-indigo-600">已找到觀測站</div>
+            <div id="reenter-selected-title" class="text-base font-black text-indigo-950 leading-snug"></div>
+            <div id="reenter-selected-code" class="text-xs font-bold text-indigo-600">連線代碼：----</div>
+          </div>
+
+          <p class="text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-3.5 py-2.5 leading-relaxed">
+            🔒 系統辨識這個觀測站不是由本瀏覽器建立的（可能換了電腦或使用了無痕模式），請輸入主播管理密碼驗證身分。
+          </p>
+
+          <div>
+            <label for="reenter-room-pin" class="block text-xs sm:text-sm font-bold text-slate-700 mb-1.5">
+              主播管理密碼 <span class="text-rose-500">*</span>
+            </label>
+            <input
+              id="reenter-room-pin"
+              type="password"
+              required
+              maxlength="12"
+              placeholder="輸入建立時設定的密碼"
+              class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-semibold text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+            />
+          </div>
+
+          <div class="flex items-center justify-between gap-2.5 pt-1">
+            <button
+              id="btn-reenter-back"
+              type="button"
+              class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-bold cursor-pointer transition-all"
+            >
+              ← 重新選擇
+            </button>
+            <button
+              id="btn-submit-reenter"
+              type="submit"
+              class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold shadow-md cursor-pointer transition-all active:scale-95"
+            >
+              驗證並進入 →
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER (No alert()) ==================== -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      getDoc,
+      setDoc,
+      onSnapshot,
+      query,
+      where
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 0. 獨立 Firebase 專案設定區（已填入 wind-station-9b342 專用金鑰）
+    // =========================================================================
+    const CUSTOM_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyAZusQNGl4UfDqg-QZWhQJU1z1276J-sDk",
+      authDomain: "wind-station-553a1.firebaseapp.com",
+      projectId: "wind-station-553a1",
+      storageBucket: "wind-station-553a1.firebasestorage.app",
+      messagingSenderId: "364821411833",
+      appId: "1:364821411833:web:f6bc100e5a934dc240ef28"
+    };
+    const CUSTOM_APP_ID = "classroom-vote-public";
+
+    // =========================================================================
+    // 1. CONSTANTS, COLORS, TEMPLATES & DEMO DATA
+    // =========================================================================
+    const DEMO_ROOM_CODE = 'DEMO-AI';
+    const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+    const OPTION_COLORS = [
+      { bg: 'bg-indigo-600', bar: 'bg-indigo-500', light: 'bg-indigo-50', border: 'border-indigo-400', ring: 'ring-indigo-100', text: 'text-indigo-700', pill: 'bg-indigo-100 text-indigo-700' },
+      { bg: 'bg-emerald-600', bar: 'bg-emerald-500', light: 'bg-emerald-50', border: 'border-emerald-400', ring: 'ring-emerald-100', text: 'text-emerald-700', pill: 'bg-emerald-100 text-emerald-700' },
+      { bg: 'bg-amber-500', bar: 'bg-amber-500', light: 'bg-amber-50', border: 'border-amber-400', ring: 'ring-amber-100', text: 'text-amber-700', pill: 'bg-amber-100 text-amber-800' },
+      { bg: 'bg-rose-500', bar: 'bg-rose-500', light: 'bg-rose-50', border: 'border-rose-400', ring: 'ring-rose-100', text: 'text-rose-700', pill: 'bg-rose-100 text-rose-700' },
+      { bg: 'bg-violet-600', bar: 'bg-violet-500', light: 'bg-violet-50', border: 'border-violet-400', ring: 'ring-violet-100', text: 'text-violet-700', pill: 'bg-violet-100 text-violet-700' },
+      { bg: 'bg-sky-600', bar: 'bg-sky-500', light: 'bg-sky-50', border: 'border-sky-400', ring: 'ring-sky-100', text: 'text-sky-700', pill: 'bg-sky-100 text-sky-700' }
+    ];
+
+    const TEMPLATES = {
+      beforeAfter: {
+        title: '課堂討論・想法前後比較',
+        questions: [
+          {
+            id: 'q-before',
+            prompt: '【討論前】你對這個議題目前的立場是什麼？',
+            options: ['非常贊成', '傾向贊成', '有點猶豫', '傾向反對'],
+            requireReason: true
+          },
+          {
+            id: 'q-after',
+            prompt: '【討論後】聽完同學分享，你現在的立場是什麼？',
+            options: ['非常贊成', '傾向贊成', '有點猶豫', '傾向反對'],
+            requireReason: true
+          }
+        ]
+      },
+      multiTopic: {
+        title: '班級議題・立場與行動討論',
+        questions: [
+          {
+            id: 'q-stance',
+            prompt: '你覺得班級應該怎麼安排這項活動？',
+            options: ['維持原案', '增加彈性時間', '分組自由選擇', '先試辦一次再檢討'],
+            requireReason: true
+          },
+          {
+            id: 'q-action',
+            prompt: '如果明天就開始執行，你最願意負責哪一項任務？',
+            options: ['資料蒐集與規劃', '上台發表分享', '製作海報與紀錄', '協助小組溝通'],
+            requireReason: true
+          }
+        ]
+      }
+    };
+
+    function buildDemoRoom() {
+      return {
+        roomCode: DEMO_ROOM_CODE,
+        title: '範例：AI 進入校園大辯論',
+        createdAt: Date.now() - 3600000,
+        questions: [
+          {
+            id: 'demo-q1',
+            prompt: '【討論前】你贊成學生在寫作業時使用 AI 工具嗎？',
+            options: ['贊成', '有條件贊成', '保留觀望', '反對'],
+            requireReason: true
+          },
+          {
+            id: 'demo-q2',
+            prompt: '【討論後】聽完大家的意見後，你現在的立場是什麼？',
+            options: ['贊成', '有條件贊成', '保留觀望', '反對'],
+            requireReason: true
+          },
+          {
+            id: 'demo-q3',
+            prompt: '如果班上要訂一條使用公約，你最支持哪一項？',
+            options: ['須標註哪些段落使用 AI', '先自己寫初稿再用 AI 檢查', '只開放特定作業使用', '課堂討論禁用 AI'],
+            requireReason: true
+          }
+        ]
+      };
+    }
+
+    function buildDemoResponseDocs() {
+      const baseTime = Date.now() - 1800000;
+      const students = [
+        { id: 'demo-s1', nick: '01號小晴', a: [0, '查資料快很多，可以把時間拿去整理重點。'], b: [1, '聽完同學說怕會偷懶，我覺得先定規則再使用比較安心。'], c: [1, '自己先寫過腦袋才會真的記起來，AI 當檢核工具最棒！'] },
+        { id: 'demo-s2', nick: '02號阿哲', a: [3, '如果大家都叫 AI 寫，這樣就失去寫作業練習的意義了。'], b: [1, '原本完全反對，但聽到可以用來幫忙找靈感或檢查錯字，覺得可以有條件開放。'], c: [2, '像是作文或報告發想可以開放，但數學計算還是要自己算。'] },
+        { id: 'demo-s3', nick: '03號小宇', a: [1, '當作小老師問問題不錯，不能直接複製貼上。'], b: [1, '一樣覺得有條件贊成，重點是誠實說明怎麼使用。'], c: [0, '標註出來既誠實又讓老師知道我們卡在哪裡。'] },
+        { id: 'demo-s4', nick: '04號品妍', a: [2, '還不太確定 AI 說的資料到底正不正確。'], b: [2, '還是有點擔心錯誤資訊，需要老師教怎麼查證。'], c: [1, '先寫初稿比較不會被 AI 的錯誤答案帶偏。'] },
+        { id: 'demo-s5', nick: '05號彥廷', a: [0, '未來長大工作一定會用到，早點學會怎麼下指令很好。'], b: [0, '還是贊成！就像計算機一樣，學會善用工具才是關鍵。'], c: [0, '透明標註使用方式，就不用擔心是不是作弊。'] },
+        { id: 'demo-s6', nick: '06號羽萱', a: [3, '怕同學過度依賴，考試的時候什麼都不會。'], b: [3, '討論後我還是覺得小學生先把基礎打好比較重要。'], c: [3, '課堂討論還是自己思考碰撞出的想法比較有趣！'] },
+        { id: 'demo-s7', nick: '07號柏翰', a: [1, '翻譯英文單字或解釋難懂的科學名詞很方便。'], b: [0, '聽到其他同學分享的用法，我覺得學會控制自己比禁止更重要。'], c: [2, '由老師指定哪些作業可以用，會比較公平。'] },
+        { id: 'demo-s8', nick: '08號語彤', a: [2, '不知道用了會不會被老師誤會是作弊。'], b: [1, '只要班上有清楚的公約，我就會贊成有條件使用。'], c: [0, '清楚標註來源，大家就能安心使用不怕被誤會。'] },
+        { id: 'demo-s9', nick: '09號承恩', a: [1, '卡題的時候給一點提示很棒，但不要直接給答案。'], b: [1, '想法沒有改變，還是希望有條件地當作學習助手。'], c: [1, '先自己動腦寫初稿，才不會變成 AI 幫我寫作業。'] },
+        { id: 'demo-s10', nick: '10號若琳', a: [3, '有些同學家裡網路或帳號不方便，怕會不公平。'], b: [2, '聽到大家的想法後改保留觀望，如果學校統一提供工具就比較好。'], c: [2, '限定特定作業在教室使用，對所有人才公平。'] }
+      ];
+
+      const docs = [];
+      students.forEach((st, idx) => {
+        const t = baseTime + idx * 90000;
+        docs.push({ id: makeVoteDocId(DEMO_ROOM_CODE, 'demo-q1', st.id), roomCode: DEMO_ROOM_CODE, voterId: st.id, nickname: st.nick, questionId: 'demo-q1', optionIndex: st.a[0], reason: st.a[1], updatedAt: t });
+        docs.push({ id: makeVoteDocId(DEMO_ROOM_CODE, 'demo-q2', st.id), roomCode: DEMO_ROOM_CODE, voterId: st.id, nickname: st.nick, questionId: 'demo-q2', optionIndex: st.b[0], reason: st.b[1], updatedAt: t + 20000 });
+        docs.push({ id: makeVoteDocId(DEMO_ROOM_CODE, 'demo-q3', st.id), roomCode: DEMO_ROOM_CODE, voterId: st.id, nickname: st.nick, questionId: 'demo-q3', optionIndex: st.c[0], reason: st.c[1], updatedAt: t + 40000 });
+      });
+      return docs;
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE (Targeted Query Architecture)
+    // =========================================================================
+    let storageMode = 'memory'; // 'cloud' | 'memory'
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let appId = 'default-app-id';
+    let isEnvFirebaseSetup = false;
+
+    // Independent targeted listeners
+    let unsubscribeOwnedRooms = null;
+    let unsubscribeActiveRoom = null;
+    let unsubscribeActiveResponses = null;
+    let subscribedResponsesKey = '';
+
+    // Anonymous voter identity
+    let myVoterId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? `v-${crypto.randomUUID().slice(0, 8)}`
+      : `v-${Math.random().toString(36).slice(2, 10)}`;
+    const mySessionOwnerId = `owner-${myVoterId}`;
+    let myVoterIdSource = 'memory'; // 'auth' | 'session' | 'memory'
+    let studentNicknameEdited = false;
+
+    // Scoped caches
+    const roomsMap = new Map();
+    roomsMap.set(DEMO_ROOM_CODE, buildDemoRoom());
+    const ownedRoomsMap = new Map();
+    let activeRoomResponses = [];
+    const memoryResponsesByRoom = new Map();
+    memoryResponsesByRoom.set(DEMO_ROOM_CODE, buildDemoResponseDocs());
+
+    // Plaintext PIN kept in memory only during current tab session
+    const activeTeacherPinByRoom = new Map();
+    let qrPinRevealed = false;
+
+    // Navigation & UI state
+    let currentView = 'landing';
+    let activeRole = 'student';
+    let activeRoomCode = '';
+    let activeDashboardTab = 'single';
+    let selectedSingleQId = '';
+    let selectedReasonOptionFilter = 'all';
+    let compareLeftQId = '';
+    let compareRightQId = '';
+    let blindMode = false;
+    let soundEnabled = true;
+    let lastRandomReasonId = null;
+
+    // Builder state
+    let isEditingExistingRoom = false;
+    let builderQuestions = [];
+
+    // Re-entry & dispatch tracking state
+    let selectedReenterRoomCode = '';
+    let lastRenderedStudentDispatchKey = '';
+    const studentDrafts = new Map();
+
+    // =========================================================================
+    // 3. UTILITIES
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function normalizeRoomCode(raw) {
+      return String(raw || '')
+        .trim()
+        .replace(/\s+/g, '-')
+        .replace(/\//g, '-')
+        .toUpperCase()
+        .slice(0, 24);
+    }
+
+    function makeVoteDocId(roomCode, questionId, voterId) {
+      const safe = (v) => String(v || '').replace(/[\/#\.\$\[\]]/g, '_');
+      return `${safe(roomCode)}__${safe(questionId)}__${safe(voterId)}`;
+    }
+
+    function generateRoomCode() {
+      let code = `VOTE-${Math.floor(1000 + Math.random() * 9000)}`;
+      for (let i = 0; i < 20 && (roomsMap.has(code) || ownedRoomsMap.has(code)); i++) {
+        code = `VOTE-${Math.floor(1000 + Math.random() * 9000)}`;
+      }
+      return code;
+    }
+
+    function generateTeacherPin() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    async function hashTeacherPin(roomCode, pin) {
+      const input = `${normalizeRoomCode(roomCode)}::${String(pin || '').trim()}`;
+      try {
+        if (typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+          const data = new TextEncoder().encode(input);
+          const digest = await crypto.subtle.digest('SHA-256', data);
+          const hex = Array.from(new Uint8Array(digest))
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
+          return `sha256-${hex}`;
+        }
+      } catch (e) {
+        // Fallback when Web Crypto API is unavailable
+      }
+      let h1 = 0xdeadbeef ^ input.length;
+      let h2 = 0x41c6ce57 ^ input.length;
+      for (let i = 0; i < input.length; i++) {
+        const ch = input.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+      }
+      h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+      h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+      return `fb-${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`;
+    }
+
+    function getCurrentOwnerId() {
+      return currentUser?.uid || mySessionOwnerId;
+    }
+
+    function isRoomOwner(room) {
+      if (!room) return false;
+      if (room.roomCode === DEMO_ROOM_CODE) return true;
+      const myOwner = getCurrentOwnerId();
+      return Boolean(room.ownerUid && myOwner && room.ownerUid === myOwner);
+    }
+
+    function getOwnedRooms() {
+      const list = [];
+      ownedRoomsMap.forEach((room) => {
+        if (room && room.roomCode !== DEMO_ROOM_CODE && isRoomOwner(room)) {
+          list.push(room);
+        }
+      });
+      return list.sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0));
+    }
+
+    function updateLandingOwnedBadge() {
+      const badge = document.getElementById('landing-owned-count');
+      if (!badge) return;
+      const count = getOwnedRooms().length;
+      badge.textContent = count;
+      badge.classList.toggle('hidden', count === 0);
+    }
+
+    function setNicknameErrorState(hasError) {
+      const nickInput = document.getElementById('student-nickname-input');
+      if (!nickInput) return;
+      if (hasError) {
+        nickInput.classList.remove('border-slate-300');
+        nickInput.classList.add('border-rose-400', 'ring-4', 'ring-rose-100');
+      } else {
+        nickInput.classList.remove('border-rose-400', 'ring-4', 'ring-rose-100');
+        nickInput.classList.add('border-slate-300');
+      }
+    }
+
+    function formatShortDateTime(ts) {
+      if (!ts) return '';
+      try {
+        const d = new Date(ts);
+        const mm = String(d.getMonth() + 1).padStart(2, '0');
+        const dd = String(d.getDate()).padStart(2, '0');
+        const hh = String(d.getHours()).padStart(2, '0');
+        const min = String(d.getMinutes()).padStart(2, '0');
+        return `${mm}/${dd} ${hh}:${min}`;
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function getRoomDispatchState(room) {
+      if (!room || !Array.isArray(room.questions) || room.questions.length === 0) {
+        return { mode: 'all', questionId: '', questionIndex: -1, question: null };
+      }
+      if (room.dispatchMode === 'paused') {
+        return { mode: 'paused', questionId: '', questionIndex: -1, question: null };
+      }
+      if (room.dispatchMode === 'single' && room.dispatchedQuestionId) {
+        const idx = room.questions.findIndex((q) => q.id === room.dispatchedQuestionId);
+        if (idx >= 0) {
+          return {
+            mode: 'single',
+            questionId: room.questions[idx].id,
+            questionIndex: idx,
+            question: room.questions[idx]
+          };
+        }
+      }
+      return { mode: 'all', questionId: '', questionIndex: -1, question: null };
+    }
+
+    function getDispatchKey(room) {
+      if (!room) return '';
+      const ds = getRoomDispatchState(room);
+      const qIds = Array.isArray(room.questions) ? room.questions.map((q) => q.id).join(',') : '';
+      return `${room.roomCode}|${ds.mode}|${ds.questionId}|${qIds}`;
+    }
+
+    function setSyncIndicator(dotClass, text) {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-text');
+      if (dot) dot.className = `w-2 h-2 rounded-full ${dotClass}`;
+      if (label) label.textContent = text;
+    }
+
+    async function playTone(notes) {
+      if (!soundEnabled || typeof Tone === 'undefined') return;
+      try {
+        if (Tone.context.state !== 'running') {
+          await Tone.start();
+        }
+        const synth = new Tone.PolySynth(Tone.Synth, {
+          oscillator: { type: 'sine' },
+          envelope: { attack: 0.015, decay: 0.14, sustain: 0.04, release: 0.25 }
+        }).toDestination();
+        synth.volume.value = -13;
+        const now = Tone.now();
+        notes.forEach((n, idx) => {
+          synth.triggerAttackRelease(n, '16n', now + idx * 0.06);
+        });
+      } catch (e) {
+        // Ignore audio errors
+      }
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-400/50',
+        warning: 'bg-amber-500 text-white border-amber-300/50',
+        info: 'bg-slate-800 text-white border-white/15'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl text-xs sm:text-sm font-bold shadow-xl border backdrop-blur-md transition-all duration-300 translate-y-2 opacity-0 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+      setTimeout(() => {
+        el.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function copyTextToClipboard(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function getStudentShareUrl(code) {
+      const normalized = normalizeRoomCode(code || activeRoomCode);
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', normalized);
+        url.searchParams.delete('role');
+        return url.toString();
+      } catch (e) {
+        return `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(normalized)}`;
+      }
+    }
+
+    function getTeacherShareUrl(code) {
+      const normalized = normalizeRoomCode(code || activeRoomCode);
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', normalized);
+        url.searchParams.set('role', 'teacher');
+        return url.toString();
+      } catch (e) {
+        return `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(normalized)}&role=teacher`;
+      }
+    }
+
+    // =========================================================================
+    // 4. FIREBASE CLOUD SYNC — TARGETED QUERIES ONLY
+    // =========================================================================
+    function hasPlaceholderConfig() {
+      return Boolean(
+        CUSTOM_FIREBASE_CONFIG &&
+        CUSTOM_FIREBASE_CONFIG.apiKey &&
+        CUSTOM_FIREBASE_CONFIG.apiKey.includes('請貼上')
+      );
+    }
+
+    function resolveFirebaseConfig() {
+      if (CUSTOM_FIREBASE_CONFIG && CUSTOM_FIREBASE_CONFIG.apiKey && !hasPlaceholderConfig()) {
+        return {
+          config: CUSTOM_FIREBASE_CONFIG,
+          resolvedAppId: CUSTOM_APP_ID,
+          isEnv: false
+        };
+      }
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          const parsed = typeof __firebase_config === 'string'
+            ? JSON.parse(__firebase_config)
+            : __firebase_config;
+          const resolvedAppId = typeof __app_id !== 'undefined' && __app_id
+            ? __app_id
+            : 'default-app-id';
+          return {
+            config: parsed,
+            resolvedAppId,
+            isEnv: true
+          };
+        } catch (e) {
+          return null;
+        }
+      }
+      return null;
+    }
+
+    function detachOwnedRoomsListener() {
+      if (typeof unsubscribeOwnedRooms === 'function') {
+        unsubscribeOwnedRooms();
+        unsubscribeOwnedRooms = null;
+      }
+    }
+
+    function detachActiveRoomListener() {
+      if (typeof unsubscribeActiveRoom === 'function') {
+        unsubscribeActiveRoom();
+        unsubscribeActiveRoom = null;
+      }
+    }
+
+    function detachActiveResponsesListener() {
+      if (typeof unsubscribeActiveResponses === 'function') {
+        unsubscribeActiveResponses();
+        unsubscribeActiveResponses = null;
+      }
+      subscribedResponsesKey = '';
+    }
+
+    function detachAllCloudListeners() {
+      detachOwnedRoomsListener();
+      detachActiveRoomListener();
+      detachActiveResponsesListener();
+    }
+
+    function mergeDemoAndCloudResponses(cloudList) {
+      const merged = new Map();
+      buildDemoResponseDocs().forEach((d) => merged.set(d.id, d));
+      cloudList.forEach((d) => {
+        if (d && d.id) merged.set(d.id, d);
+      });
+      return Array.from(merged.values());
+    }
+
+    // Query 1: Listen only to rooms owned by this browser's UID
+    function subscribeOwnedRooms() {
+      if (storageMode !== 'cloud' || !db || !currentUser) return;
+      if (unsubscribeOwnedRooms) return;
+
+      const roomsCol = collection(db, 'artifacts', appId, 'public', 'data', 'vote_rooms');
+      const ownQuery = query(roomsCol, where('ownerUid', '==', currentUser.uid));
+
+      unsubscribeOwnedRooms = onSnapshot(
+        ownQuery,
+        (snapshot) => {
+          ownedRoomsMap.clear();
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data && data.roomCode) {
+              const code = normalizeRoomCode(data.roomCode);
+              const normalized = {
+                ...data,
+                roomCode: code,
+                questions: Array.isArray(data.questions) ? data.questions : []
+              };
+              ownedRoomsMap.set(code, normalized);
+              roomsMap.set(code, normalized);
+            }
+          });
+          updateLandingOwnedBadge();
+          const reenterModal = document.getElementById('teacher-reenter-modal');
+          if (reenterModal && !reenterModal.classList.contains('hidden')) {
+            renderReenterRoomList();
+          }
+        },
+        (err) => {
+          console.warn('owned rooms query error:', err);
+          setSyncIndicator('bg-amber-400', '本機互動模式（請確認資料庫規則）');
+          detachOwnedRoomsListener();
+        }
+      );
+    }
+
+    // Query 2: Fetch a single room document by exact roomCode
+    async function fetchSingleRoom(rawCode) {
+      const code = normalizeRoomCode(rawCode);
+      if (!code) return null;
+
+      if (storageMode !== 'cloud' || !db || !currentUser) {
+        return roomsMap.get(code) || null;
+      }
+
+      try {
+        const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vote_rooms', code);
+        const snap = await getDoc(roomRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          const normalized = {
+            ...data,
+            roomCode: code,
+            questions: Array.isArray(data.questions) ? data.questions : []
+          };
+          roomsMap.set(code, normalized);
+          if (isRoomOwner(normalized) && code !== DEMO_ROOM_CODE) {
+            ownedRoomsMap.set(code, normalized);
+            updateLandingOwnedBadge();
+          }
+          return normalized;
+        }
+        if (code === DEMO_ROOM_CODE) {
+          return roomsMap.get(DEMO_ROOM_CODE) || buildDemoRoom();
+        }
+        return null;
+      } catch (err) {
+        console.warn('fetchSingleRoom fallback:', err);
+        setSyncIndicator('bg-amber-400', '本機互動模式（請確認資料庫規則）');
+        return roomsMap.get(code) || null;
+      }
+    }
+
+    // Query 3: Listen to the single active room document for live dispatch/edits
+    function subscribeActiveRoom(rawCode) {
+      detachActiveRoomListener();
+      const code = normalizeRoomCode(rawCode);
+      if (storageMode !== 'cloud' || !db || !currentUser || !code) return;
+
+      const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vote_rooms', code);
+      unsubscribeActiveRoom = onSnapshot(
+        roomRef,
+        (docSnap) => {
+          if (!docSnap.exists()) return;
+          const data = docSnap.data();
+          if (!data) return;
+
+          const prevRoom = roomsMap.get(code);
+          const prevDispatchKey = prevRoom ? getDispatchKey(prevRoom) : '';
+
+          const nextRoom = {
+            ...data,
+            roomCode: code,
+            questions: Array.isArray(data.questions) ? data.questions : []
+          };
+          roomsMap.set(code, nextRoom);
+          if (isRoomOwner(nextRoom) && code !== DEMO_ROOM_CODE) {
+            ownedRoomsMap.set(code, nextRoom);
+          }
+
+          const nextDispatchKey = getDispatchKey(nextRoom);
+          const dispatchChangedLive = Boolean(prevDispatchKey && nextDispatchKey && prevDispatchKey !== nextDispatchKey);
+
+          if (currentView === 'student' && dispatchChangedLive && activeRoomCode === code) {
+            const ds = getRoomDispatchState(nextRoom);
+            playTone(['E5', 'G5']);
+            if (ds.mode === 'single') {
+              showToast(`📢 主播室已切換連線至「第 ${ds.questionIndex + 1} 題」，畫面已即時更新！`, 'info');
+            } else if (ds.mode === 'paused') {
+              showToast('⏸️ 主播室目前已暫停連線，請等待下一題', 'info');
+            } else {
+              showToast('🔓 主播室已開放全部題目，畫面已即時更新！', 'info');
+            }
+            refreshActiveView(true);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
+
+          if (activeRoomCode === code) {
+            refreshActiveView(false);
+          }
+        },
+        (err) => {
+          console.warn('active room snapshot error:', err);
+          setSyncIndicator('bg-amber-400', '本機互動模式（請確認資料庫規則）');
+        }
+      );
+    }
+
+    // Query 4: Scoped response subscription (teacher: room only; student: room + own voterId)
+    function subscribeActiveResponses(rawCode, role) {
+      const code = normalizeRoomCode(rawCode);
+      const effectiveRole = role === 'teacher' ? 'teacher' : 'student';
+      const targetKey = `${code}|${effectiveRole}|${myVoterId}`;
+      if (subscribedResponsesKey === targetKey && unsubscribeActiveResponses) {
+        return;
+      }
+      detachActiveResponsesListener();
+
+      if (storageMode !== 'cloud' || !db || !currentUser || !code) {
+        activeRoomResponses = [...(memoryResponsesByRoom.get(code) || (code === DEMO_ROOM_CODE ? buildDemoResponseDocs() : []))];
+        return;
+      }
+
+      const responsesCol = collection(db, 'artifacts', appId, 'public', 'data', 'vote_responses');
+      const targetQuery = effectiveRole === 'teacher'
+        ? query(responsesCol, where('roomCode', '==', code))
+        : query(responsesCol, where('roomCode', '==', code), where('voterId', '==', myVoterId));
+
+      subscribedResponsesKey = targetKey;
+      unsubscribeActiveResponses = onSnapshot(
+        targetQuery,
+        (snapshot) => {
+          const cloudList = [];
+          snapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data) {
+              cloudList.push({
+                id: docSnap.id,
+                ...data,
+                roomCode: normalizeRoomCode(data.roomCode || code)
+              });
+            }
+          });
+          activeRoomResponses = (code === DEMO_ROOM_CODE && effectiveRole === 'teacher')
+            ? mergeDemoAndCloudResponses(cloudList)
+            : cloudList;
+          if (activeRoomCode === code) {
+            refreshActiveView(false);
+          }
+        },
+        (err) => {
+          console.warn('vote_responses targeted snapshot error:', err);
+          setSyncIndicator('bg-amber-400', '本機互動模式（請確認資料庫規則）');
+        }
+      );
+    }
+
+    async function initCloudSync() {
+      const setup = resolveFirebaseConfig();
+      if (!setup) {
+        storageMode = 'memory';
+        myVoterIdSource = 'memory';
+        if (hasPlaceholderConfig()) {
+          setSyncIndicator('bg-amber-400', '待填入新專案金鑰（本機模式）');
+        } else {
+          setSyncIndicator('bg-emerald-400', '單機互動模式');
+        }
+        return;
+      }
+
+      try {
+        isEnvFirebaseSetup = setup.isEnv;
+        appId = setup.resolvedAppId;
+        const app = initializeApp(setup.config);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof auth.authStateReady === 'function') {
+          await auth.authStateReady();
+        }
+
+        if (setup.isEnv && typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          currentUser = cred.user;
+        } else if (auth.currentUser) {
+          currentUser = auth.currentUser;
+        } else {
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+        }
+
+        if (!currentUser) {
+          throw new Error('Authentication did not return a user.');
+        }
+
+        myVoterId = `u-${currentUser.uid}`;
+        myVoterIdSource = 'auth';
+        storageMode = 'cloud';
+        setSyncIndicator('bg-emerald-400', '全班雲端即時同步中');
+      } catch (err) {
+        console.warn('Cloud init fallback to memory mode:', err);
+        storageMode = 'memory';
+        myVoterIdSource = 'memory';
+        setSyncIndicator('bg-amber-400', '雲端連線失敗（本機互動模式）');
+      }
+    }
+
+    // Rotate anonymous voter identity for shared classroom tablets
+    async function switchToNextStudent() {
+      const confirmBtn = document.getElementById('btn-confirm-next-student');
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = '切換中...';
+      }
+
+      try {
+        if (storageMode === 'cloud' && auth && !isEnvFirebaseSetup && activeRole === 'student') {
+          detachAllCloudListeners();
+          await signOut(auth);
+          const cred = await signInAnonymously(auth);
+          currentUser = cred.user;
+          myVoterId = `u-${currentUser.uid}`;
+          myVoterIdSource = 'auth';
+          activeRoomResponses = [];
+          if (activeRoomCode) {
+            subscribeActiveRoom(activeRoomCode);
+            subscribeActiveResponses(activeRoomCode, 'student');
+          }
+        } else {
+          myVoterId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? `v-${crypto.randomUUID().slice(0, 8)}`
+            : `v-${Math.random().toString(36).slice(2, 10)}`;
+          myVoterIdSource = 'session';
+          if (storageMode === 'cloud' && activeRoomCode && activeRole === 'student') {
+            activeRoomResponses = [];
+            subscribeActiveResponses(activeRoomCode, 'student');
+          }
+        }
+
+        studentDrafts.clear();
+        studentNicknameEdited = false;
+        const nickInput = document.getElementById('student-nickname-input');
+        if (nickInput) nickInput.value = '';
+        setNicknameErrorState(false);
+
+        document.getElementById('next-student-modal').classList.add('hidden');
+        playTone(['E5', 'A5']);
+        showToast('已清除本裝置畫面，歡迎下一位特派員連線回報！✨', 'success');
+        refreshActiveView(true);
+      } catch (err) {
+        console.error('Failed to rotate anonymous voter identity:', err);
+        if (storageMode === 'cloud' && auth?.currentUser) {
+          currentUser = auth.currentUser;
+          myVoterId = `u-${currentUser.uid}`;
+          myVoterIdSource = 'auth';
+          if (activeRoomCode) {
+            subscribeActiveRoom(activeRoomCode);
+            subscribeActiveResponses(activeRoomCode, activeRole);
+          }
+        }
+        showToast('切換身分時發生問題，請重新整理頁面再試一次', 'warning');
+      } finally {
+        if (confirmBtn) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = '確認清除並換人';
+        }
+      }
+    }
+
+    async function persistRoom(roomObj) {
+      const code = normalizeRoomCode(roomObj.roomCode);
+      const existing = roomsMap.get(code);
+      const payload = {
+        roomCode: code,
+        title: roomObj.title,
+        questions: roomObj.questions,
+        ownerUid: roomObj.ownerUid || existing?.ownerUid || getCurrentOwnerId(),
+        teacherPinHash: roomObj.teacherPinHash ?? existing?.teacherPinHash ?? '',
+        dispatchMode: roomObj.dispatchMode ?? existing?.dispatchMode ?? 'paused',
+        dispatchedQuestionId: roomObj.dispatchedQuestionId ?? existing?.dispatchedQuestionId ?? '',
+        dispatchUpdatedAt: roomObj.dispatchUpdatedAt ?? existing?.dispatchUpdatedAt ?? Date.now(),
+        createdAt: roomObj.createdAt || existing?.createdAt || Date.now(),
+        updatedAt: Date.now()
+      };
+
+      roomsMap.set(code, payload);
+      if (isRoomOwner(payload) && code !== DEMO_ROOM_CODE) {
+        ownedRoomsMap.set(code, payload);
+      }
+      updateLandingOwnedBadge();
+
+      if (storageMode === 'cloud' && db && currentUser) {
+        try {
+          const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vote_rooms', code);
+          await setDoc(roomRef, payload);
+        } catch (err) {
+          console.warn('Cloud room save failed (kept locally):', err);
+          showToast('雲端同步受限（請確認新專案資料庫規則），目前已暫存於本裝置', 'warning');
+        }
+      }
+    }
+
+    async function updateRoomDispatch(roomCode, mode, questionId = '') {
+      const code = normalizeRoomCode(roomCode);
+      const room = roomsMap.get(code);
+      if (!room) return;
+
+      const patch = {
+        dispatchMode: mode,
+        dispatchedQuestionId: mode === 'single' ? questionId : '',
+        dispatchUpdatedAt: Date.now(),
+        updatedAt: Date.now()
+      };
+
+      const updatedRoom = { ...room, ...patch };
+      roomsMap.set(code, updatedRoom);
+      if (isRoomOwner(updatedRoom) && code !== DEMO_ROOM_CODE) {
+        ownedRoomsMap.set(code, updatedRoom);
+      }
+
+      if (mode === 'single' && questionId) {
+        selectedSingleQId = questionId;
+        selectedReasonOptionFilter = 'all';
+      }
+
+      if (storageMode === 'cloud' && db && currentUser) {
+        try {
+          const roomRef = doc(db, 'artifacts', appId, 'public', 'data', 'vote_rooms', code);
+          await setDoc(roomRef, patch, { merge: true });
+        } catch (err) {
+          console.warn('Cloud dispatch update failed (kept locally):', err);
+          showToast('派題同步暫時受限（請確認新專案資料庫規則），目前已套用於本裝置', 'warning');
+        }
+      }
+
+      const ds = getRoomDispatchState(updatedRoom);
+      playTone(['E5', 'A5']);
+      if (ds.mode === 'single') {
+        showToast(`📡 已即時切換連線至「第 ${ds.questionIndex + 1} 題」！`, 'success');
+      } else if (ds.mode === 'paused') {
+        showToast('⏸️ 已暫停現場連線，特派員畫面將顯示等候中', 'info');
+      } else {
+        showToast('🔓 已開放全部題目，特派員可自由回報！', 'success');
+      }
+
+      refreshActiveView(true);
+    }
+
+    function upsertResponseInList(list, docObj) {
+      const idx = list.findIndex((r) => r.id === docObj.id);
+      if (idx >= 0) {
+        list[idx] = docObj;
+      } else {
+        list.push(docObj);
+      }
+    }
+
+    async function persistVote({ roomCode, voterId, nickname, questionId, optionIndex, reason }) {
+      const code = normalizeRoomCode(roomCode);
+      const docId = makeVoteDocId(code, questionId, voterId);
+      const payload = {
+        roomCode: code,
+        voterId,
+        nickname: nickname || '匿名同學',
+        questionId,
+        optionIndex: Number(optionIndex),
+        reason: String(reason || '').trim(),
+        updatedAt: Date.now()
+      };
+      const docObj = { id: docId, ...payload };
+
+      const applyLocal = () => {
+        if (activeRoomCode === code) {
+          upsertResponseInList(activeRoomResponses, docObj);
+        }
+        const memList = memoryResponsesByRoom.get(code) || (code === DEMO_ROOM_CODE ? buildDemoResponseDocs() : []);
+        upsertResponseInList(memList, docObj);
+        memoryResponsesByRoom.set(code, memList);
+      };
+
+      if (storageMode === 'cloud' && db && currentUser) {
+        try {
+          const voteRef = doc(db, 'artifacts', appId, 'public', 'data', 'vote_responses', docId);
+          await setDoc(voteRef, payload);
+          applyLocal();
+          return true;
+        } catch (err) {
+          console.warn('Cloud vote save failed, saving locally:', err);
+          applyLocal();
+          showToast('雲端暫時無法寫入，已先記錄於本機畫面', 'warning');
+          return true;
+        }
+      }
+
+      applyLocal();
+      return true;
+    }
+
+    // =========================================================================
+    // 5. NAVIGATION & VIEW MANAGEMENT
+    // =========================================================================
+    function showView(viewName) {
+      if ((viewName === 'teacher' || viewName === 'builder') && currentView !== 'landing' && activeRole !== 'teacher') {
+        viewName = 'student';
+      }
+
+      currentView = viewName;
+      const header = document.getElementById('app-header');
+      ['landing', 'builder', 'student', 'teacher'].forEach((v) => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle('hidden', v !== viewName);
+      });
+
+      const showHeader = viewName === 'student' || viewName === 'teacher';
+      header.classList.toggle('hidden', !showHeader);
+
+      if (showHeader) {
+        const isTeacherRole = activeRole === 'teacher';
+        const roleSwitcher = document.getElementById('role-switcher');
+        const studentOnlyBadge = document.getElementById('student-only-badge');
+        const qrBtn = document.getElementById('btn-open-qr');
+        const goHomeBtn = document.getElementById('btn-go-home');
+
+        roleSwitcher.classList.toggle('hidden', !isTeacherRole);
+        qrBtn.classList.toggle('hidden', !isTeacherRole);
+        goHomeBtn.classList.toggle('hidden', !isTeacherRole);
+        studentOnlyBadge.classList.toggle('hidden', isTeacherRole);
+
+        if (isTeacherRole) {
+          const tBtn = document.getElementById('nav-teacher-btn');
+          const sBtn = document.getElementById('nav-student-btn');
+          if (viewName === 'teacher') {
+            tBtn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer bg-white text-indigo-700 shadow-sm';
+            sBtn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-800';
+          } else {
+            sBtn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer bg-white text-emerald-700 shadow-sm';
+            tBtn.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer text-slate-500 hover:text-slate-800';
+          }
+        }
+      } else if (viewName === 'landing') {
+        updateLandingOwnedBadge();
+      }
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function returnHome() {
+      detachActiveRoomListener();
+      detachActiveResponsesListener();
+      activeRoomCode = '';
+      blindMode = false;
+      activeRoomResponses = [];
+      studentDrafts.clear();
+      studentNicknameEdited = false;
+      lastRenderedStudentDispatchKey = '';
+      activeDashboardTab = 'single';
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('room');
+        url.searchParams.delete('role');
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {
+        // Ignore in sandboxed iframes
+      }
+
+      if (storageMode === 'cloud') {
+        subscribeOwnedRooms();
+      }
+      showView('landing');
+    }
+
+    function enterRoom(roomCode, role = 'student') {
+      const code = normalizeRoomCode(roomCode);
+      const room = roomsMap.get(code);
+      if (!room) {
+        showToast(`找不到連線代碼「${code}」的觀測站，請確認代碼是否正確！`, 'warning');
+        return false;
+      }
+
+      detachOwnedRoomsListener();
+
+      activeRoomCode = code;
+      activeRole = role === 'teacher' ? 'teacher' : 'student';
+
+      if (room.questions.length > 0) {
+        selectedSingleQId = room.questions[0].id;
+        compareLeftQId = room.questions[0].id;
+        compareRightQId = room.questions.length > 1 ? room.questions[1].id : room.questions[0].id;
+      }
+      selectedReasonOptionFilter = 'all';
+
+      studentDrafts.clear();
+      studentNicknameEdited = false;
+      lastRenderedStudentDispatchKey = '';
+      activeRoomResponses = storageMode === 'cloud'
+        ? (code === DEMO_ROOM_CODE && activeRole === 'teacher' ? buildDemoResponseDocs() : [])
+        : [...(memoryResponsesByRoom.get(code) || (code === DEMO_ROOM_CODE ? buildDemoResponseDocs() : []))];
+
+      const nickInput = document.getElementById('student-nickname-input');
+      if (nickInput) nickInput.value = '';
+      setNicknameErrorState(false);
+
+      subscribeActiveRoom(code);
+      subscribeActiveResponses(code, activeRole);
+
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', code);
+        if (activeRole === 'teacher') {
+          url.searchParams.set('role', 'teacher');
+        } else {
+          url.searchParams.delete('role');
+        }
+        window.history.replaceState({}, '', url.toString());
+      } catch (e) {
+        // Ignore in sandboxed iframes
+      }
+
+      showView(activeRole);
+      refreshActiveView(true);
+      return true;
+    }
+
+    function handleTeacherUrlEntry(roomCode) {
+      const code = normalizeRoomCode(roomCode);
+      const room = roomsMap.get(code);
+      if (!room) {
+        showToast(`找不到連線代碼「${code}」的觀測站，請確認代碼是否正確！`, 'warning');
+        return;
+      }
+      if (isRoomOwner(room) || !room.teacherPinHash) {
+        enterRoom(code, 'teacher');
+        showToast(`歡迎回到「${code}」主播室！`, 'success');
+      } else {
+        showView('landing');
+        openTeacherReenterModal(code);
+        showToast('請輸入主播管理密碼以進入主播室', 'info');
+      }
+    }
+
+    function showReenterStep(step) {
+      const titleEl = document.getElementById('reenter-modal-title');
+      const selectEl = document.getElementById('reenter-step-select');
+      const pinForm = document.getElementById('teacher-reenter-form');
+      if (step === 'pin') {
+        titleEl.textContent = '🔐 驗證主播管理密碼';
+        selectEl.classList.add('hidden');
+        pinForm.classList.remove('hidden');
+      } else {
+        titleEl.textContent = '🔑 回到已開啟的觀測站主播室';
+        pinForm.classList.add('hidden');
+        selectEl.classList.remove('hidden');
+      }
+    }
+
+    function renderReenterRoomList() {
+      const searchWrap = document.getElementById('reenter-search-wrap');
+      const ownedSection = document.getElementById('reenter-owned-section');
+      const ownedList = document.getElementById('reenter-owned-list');
+      const emptyOwnedEl = document.getElementById('reenter-empty-owned');
+      const noMatchEl = document.getElementById('reenter-no-match');
+      const queryText = (document.getElementById('reenter-search-input')?.value || '').trim().toLowerCase();
+
+      const allOwned = getOwnedRooms();
+      const filteredOwned = allOwned.filter((room) => {
+        if (!queryText) return true;
+        return (
+          String(room.title || '').toLowerCase().includes(queryText) ||
+          String(room.roomCode || '').toLowerCase().includes(queryText)
+        );
+      });
+
+      searchWrap.classList.toggle('hidden', allOwned.length === 0);
+      emptyOwnedEl.classList.toggle('hidden', allOwned.length > 0);
+
+      if (filteredOwned.length > 0) {
+        ownedSection.classList.remove('hidden');
+        noMatchEl.classList.add('hidden');
+        ownedList.innerHTML = '';
+        filteredOwned.forEach((room) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'w-full text-left px-4 py-3 rounded-2xl bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200 transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]';
+          const timeText = formatShortDateTime(room.updatedAt || room.createdAt);
+          btn.innerHTML = `
+            <div class="min-w-0">
+              <div class="text-sm font-black text-slate-900 truncate">${escapeHtml(room.title || room.roomCode)}</div>
+              <div class="text-[11px] font-bold text-slate-500 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <span class="text-indigo-600">${escapeHtml(room.roomCode)}</span>
+                <span>共 ${room.questions?.length || 0} 題</span>
+                ${timeText ? `<span class="text-slate-400">${escapeHtml(timeText)}</span>` : ''}
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-xl text-[11px] font-bold shrink-0 bg-emerald-600 text-white">
+              直接進入 →
+            </span>
+          `;
+          btn.addEventListener('click', () => selectRoomForTeacherReenter(room.roomCode));
+          ownedList.appendChild(btn);
+        });
+      } else {
+        ownedSection.classList.add('hidden');
+        noMatchEl.classList.toggle('hidden', allOwned.length === 0);
+      }
+    }
+
+    function selectRoomForTeacherReenter(rawCode) {
+      const code = normalizeRoomCode(rawCode);
+      const room = roomsMap.get(code);
+      if (!room) {
+        showToast(`找不到連線代碼「${code}」的觀測站，請確認代碼是否正確！`, 'warning');
+        return;
+      }
+
+      if (code === DEMO_ROOM_CODE || isRoomOwner(room) || !room.teacherPinHash) {
+        closeTeacherReenterModal();
+        enterRoom(code, 'teacher');
+        if (code === DEMO_ROOM_CODE) {
+          showToast('已進入範例主播室！', 'success');
+        } else if (isRoomOwner(room)) {
+          showToast(`已辨識為本瀏覽器建立，歡迎回到「${room.title}」！`, 'success');
+        } else {
+          showToast('已進入主播室！建議點「編輯 / 新增題目」補設管理密碼', 'info');
+        }
+        return;
+      }
+
+      selectedReenterRoomCode = code;
+      document.getElementById('reenter-selected-title').textContent = room.title || code;
+      document.getElementById('reenter-selected-code').textContent = `連線代碼：${code}`;
+      document.getElementById('reenter-room-pin').value = '';
+      showReenterStep('pin');
+      setTimeout(() => document.getElementById('reenter-room-pin')?.focus(), 50);
+    }
+
+    async function openTeacherReenterModal(prefillCode = '') {
+      const modal = document.getElementById('teacher-reenter-modal');
+      const searchInput = document.getElementById('reenter-search-input');
+      const codeInput = document.getElementById('reenter-room-code');
+      const pinInput = document.getElementById('reenter-room-pin');
+
+      selectedReenterRoomCode = '';
+      if (searchInput) searchInput.value = '';
+      if (codeInput) codeInput.value = '';
+      if (pinInput) pinInput.value = '';
+
+      if (storageMode === 'cloud') {
+        subscribeOwnedRooms();
+      }
+
+      renderReenterRoomList();
+      modal.classList.remove('hidden');
+
+      if (prefillCode) {
+        const normalized = normalizeRoomCode(prefillCode);
+        if (!roomsMap.has(normalized)) {
+          await fetchSingleRoom(normalized);
+        }
+        selectRoomForTeacherReenter(normalized);
+      } else {
+        showReenterStep('select');
+      }
+    }
+
+    function closeTeacherReenterModal() {
+      document.getElementById('teacher-reenter-modal').classList.add('hidden');
+      selectedReenterRoomCode = '';
+    }
+
+    function switchDashboardTab(tabName) {
+      activeDashboardTab = tabName;
+      document.querySelectorAll('.dtab-btn').forEach((btn) => {
+        const isActive = btn.dataset.dtab === tabName;
+        btn.className = isActive
+          ? 'dtab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow-sm transition-all cursor-pointer flex items-center gap-1.5'
+          : 'dtab-btn px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600 hover:bg-slate-100 transition-all cursor-pointer flex items-center gap-1.5';
+      });
+
+      ['single', 'compare', 'overview'].forEach((panel) => {
+        const el = document.getElementById(`dtab-panel-${panel}`);
+        if (el) el.classList.toggle('hidden', panel !== tabName);
+      });
+
+      if (activeRoomCode) {
+        const room = roomsMap.get(activeRoomCode);
+        if (room) renderTeacherDashboard(room);
+      }
+    }
+
+    function refreshActiveView(forceRender = true) {
+      if (!activeRoomCode) return;
+      const room = roomsMap.get(activeRoomCode);
+      if (!room) return;
+
+      document.getElementById('header-room-title').textContent = room.title;
+      document.getElementById('header-room-code').textContent = room.roomCode;
+
+      if (currentView === 'student') {
+        renderStudentView(room, forceRender);
+      } else if (currentView === 'teacher') {
+        renderTeacherDashboard(room);
+      }
+    }
+
+    function getRoomResponses(roomCode) {
+      const code = normalizeRoomCode(roomCode);
+      if (code === activeRoomCode) {
+        return activeRoomResponses;
+      }
+      return memoryResponsesByRoom.get(code) || [];
+    }
+
+    // =========================================================================
+    // 6. QR CODE MODAL
+    // =========================================================================
+    function updateQrTeacherPinDisplay() {
+      const box = document.getElementById('qr-teacher-return-box');
+      const valEl = document.getElementById('qr-teacher-pin-value');
+      const toggleBtn = document.getElementById('btn-toggle-qr-pin');
+      if (!box || !valEl || !toggleBtn) return;
+
+      if (activeRoomCode === DEMO_ROOM_CODE) {
+        box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+
+      const knownPin = activeTeacherPinByRoom.get(activeRoomCode);
+      const room = roomsMap.get(activeRoomCode);
+      if (knownPin) {
+        valEl.textContent = qrPinRevealed ? knownPin : '••••';
+        toggleBtn.classList.remove('hidden');
+        toggleBtn.textContent = qrPinRevealed ? '🙈 隱藏' : '👁️ 顯示';
+      } else if (room?.teacherPinHash) {
+        valEl.textContent = '已加密保存（可於編輯題目重設）';
+        valEl.className = 'text-xs font-bold text-slate-500';
+        toggleBtn.classList.add('hidden');
+        return;
+      } else {
+        valEl.textContent = '尚未設定（建議至編輯題目補設）';
+        valEl.className = 'text-xs font-bold text-amber-600';
+        toggleBtn.classList.add('hidden');
+        return;
+      }
+      valEl.className = 'text-sm font-black text-indigo-700 tracking-widest truncate';
+    }
+
+    function openQrModal() {
+      if (!activeRoomCode || activeRole !== 'teacher') return;
+      const modal = document.getElementById('qr-modal');
+      const codeEl = document.getElementById('qr-modal-code');
+      const container = document.getElementById('qr-code-container');
+
+      qrPinRevealed = false;
+      codeEl.textContent = activeRoomCode;
+      container.innerHTML = '';
+
+      const shareUrl = getStudentShareUrl(activeRoomCode);
+      if (typeof QRCode !== 'undefined') {
+        try {
+          new QRCode(container, {
+            text: shareUrl,
+            width: 196,
+            height: 196,
+            colorDark: '#312e81',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+          });
+        } catch (err) {
+          container.innerHTML = '<div class="text-xs text-slate-400 p-4">請使用下方按鈕複製連結分享</div>';
+        }
+      } else {
+        container.innerHTML = '<div class="text-xs text-slate-400 p-4">請使用下方按鈕複製連結分享</div>';
+      }
+
+      updateQrTeacherPinDisplay();
+      const room = roomsMap.get(activeRoomCode);
+      const qrDispatchEl = document.getElementById('qr-dispatch-status');
+      if (qrDispatchEl && room) {
+        const ds = getRoomDispatchState(room);
+        if (ds.mode === 'single') {
+          qrDispatchEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-bold';
+          qrDispatchEl.textContent = `📡 目前連線後將看到：第 ${ds.questionIndex + 1} 題`;
+        } else if (ds.mode === 'paused') {
+          qrDispatchEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold';
+          qrDispatchEl.textContent = '⏸️ 目前暫停連線（掃碼後顯示等候畫面）';
+        } else {
+          qrDispatchEl.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold';
+          qrDispatchEl.textContent = '🔓 目前連線後將看到：全部題目';
+        }
+      }
+      modal.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 7. ROOM BUILDER LOGIC
+    // =========================================================================
+    function openBuilder(existingRoom = null) {
+      isEditingExistingRoom = Boolean(existingRoom);
+      activeRole = 'teacher';
+      const heading = document.getElementById('builder-heading');
+      const titleInput = document.getElementById('builder-room-title');
+      const codeInput = document.getElementById('builder-room-code');
+      const pinSection = document.getElementById('builder-pin-section');
+      const pinInput = document.getElementById('builder-room-pin');
+      const pinRequired = document.getElementById('builder-pin-required');
+      const pinHint = document.getElementById('builder-pin-hint');
+      const dispatchSection = document.getElementById('builder-dispatch-section');
+      const saveBtn = document.getElementById('btn-save-room');
+
+      if (existingRoom) {
+        heading.textContent = '編輯觀測站與題目';
+        titleInput.value = existingRoom.title || '';
+        codeInput.value = existingRoom.roomCode;
+        codeInput.disabled = true;
+        codeInput.classList.add('bg-slate-100', 'cursor-not-allowed');
+        if (dispatchSection) dispatchSection.classList.add('hidden');
+        saveBtn.textContent = '💾 儲存題目變更並返回主播室';
+
+        if (existingRoom.roomCode === DEMO_ROOM_CODE) {
+          pinSection.classList.add('hidden');
+          pinInput.required = false;
+          pinInput.value = '';
+        } else {
+          pinSection.classList.remove('hidden');
+          pinInput.required = false;
+          pinInput.value = '';
+          if (existingRoom.teacherPinHash) {
+            pinRequired.classList.add('hidden');
+            pinInput.placeholder = '留空則維持原密碼';
+            pinHint.textContent = '這間觀測站已有設定管理密碼，留空會維持原密碼；如需更換，請輸入新的 4～12 碼密碼後儲存。';
+          } else {
+            pinRequired.classList.add('hidden');
+            pinInput.placeholder = '建議設定 4～12 碼';
+            pinHint.textContent = '這間觀測站尚未設定主播管理密碼，建議補設一組，之後換電腦或關掉分頁都能安全返回主播室！';
+          }
+        }
+
+        builderQuestions = existingRoom.questions.map((q) => ({
+          id: q.id,
+          prompt: q.prompt,
+          options: [...q.options],
+          requireReason: true
+        }));
+      } else {
+        heading.textContent = '設定觀測站資訊';
+        codeInput.disabled = false;
+        codeInput.classList.remove('bg-slate-100', 'cursor-not-allowed');
+        codeInput.value = generateRoomCode();
+        pinSection.classList.remove('hidden');
+        pinInput.required = true;
+        pinInput.value = generateTeacherPin();
+        pinInput.placeholder = '4～12 碼英數';
+        pinRequired.classList.remove('hidden');
+        pinHint.textContent = '若不小心關閉網頁，從首頁「主播專用通道 → 回到已開啟的觀測站主播室」即可直接進入；只有更換裝置（或使用無痕視窗）時才需要輸入連線代碼與這組密碼，請先記下來喔！（密碼會加密保存）';
+        if (dispatchSection) {
+          dispatchSection.classList.remove('hidden');
+          const defaultRadio = dispatchSection.querySelector('input[value="paused"]');
+          if (defaultRadio) defaultRadio.checked = true;
+        }
+        saveBtn.textContent = '🚀 開啟觀測站並進入主播室';
+        applyBuilderTemplate('beforeAfter', false);
+        titleInput.value = '';
+      }
+
+      renderBuilderQuestions();
+      showView('builder');
+    }
+
+    function applyBuilderTemplate(key, notify = false) {
+      const tpl = TEMPLATES[key];
+      if (!tpl) return;
+      builderQuestions = tpl.questions.map((q, idx) => ({
+        id: `q-${Date.now()}-${idx + 1}`,
+        prompt: q.prompt,
+        options: [...q.options],
+        requireReason: true
+      }));
+      renderBuilderQuestions();
+      if (notify) {
+        playTone(['C5', 'E5']);
+        showToast('已套用題目範本！請記得填寫你的觀測站名稱', 'info');
+      }
+    }
+
+    function renderBuilderQuestions() {
+      const container = document.getElementById('builder-questions-list');
+      container.innerHTML = '';
+
+      builderQuestions.forEach((q, qIdx) => {
+        const card = document.createElement('div');
+        card.className = 'bg-white rounded-3xl border border-slate-200/80 shadow-sm p-5 sm:p-6 space-y-4';
+
+        const optionsHtml = q.options.map((opt, optIdx) => {
+          const color = OPTION_COLORS[optIdx % OPTION_COLORS.length];
+          return `
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 rounded-xl ${color.bg} text-white font-black text-xs flex items-center justify-center shrink-0">
+                ${LETTERS[optIdx] || optIdx + 1}
+              </span>
+              <input
+                type="text"
+                maxlength="40"
+                data-qidx="${qIdx}"
+                data-oidx="${optIdx}"
+                value="${escapeHtml(opt)}"
+                placeholder="選項 ${LETTERS[optIdx] || optIdx + 1}"
+                class="builder-opt-input flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+              />
+              ${q.options.length > 2 ? `
+                <button
+                  type="button"
+                  data-qidx="${qIdx}"
+                  data-oidx="${optIdx}"
+                  class="builder-del-opt-btn p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-all cursor-pointer"
+                  title="刪除此選項"
+                >
+                  ✕
+                </button>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-3 py-1 rounded-xl bg-indigo-100 text-indigo-700 text-xs font-black">
+              第 ${qIdx + 1} 題
+            </span>
+            <div class="flex items-center gap-1.5">
+              ${qIdx > 0 ? `
+                <button type="button" data-qidx="${qIdx}" data-dir="-1" class="builder-move-q-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer">
+                  ↑ 上移
+                </button>
+              ` : ''}
+              ${qIdx < builderQuestions.length - 1 ? `
+                <button type="button" data-qidx="${qIdx}" data-dir="1" class="builder-move-q-btn px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer">
+                  ↓ 下移
+                </button>
+              ` : ''}
+              ${builderQuestions.length > 1 ? `
+                <button type="button" data-qidx="${qIdx}" class="builder-del-q-btn px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold cursor-pointer">
+                  刪除題目
+                </button>
+              ` : ''}
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-600 mb-1">題目內容 <span class="text-rose-500">*</span></label>
+            <input
+              type="text"
+              maxlength="100"
+              data-qidx="${qIdx}"
+              value="${escapeHtml(q.prompt)}"
+              placeholder="輸入這一題想讓同學回報的問題..."
+              class="builder-prompt-input w-full rounded-2xl border border-slate-300 px-4 py-2.5 text-sm sm:text-base font-medium text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none"
+            />
+          </div>
+
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-600">觀測選項（2～6 個）</span>
+              ${q.options.length < 6 ? `
+                <button type="button" data-qidx="${qIdx}" class="builder-add-opt-btn text-xs font-bold text-indigo-600 hover:text-indigo-800 cursor-pointer">
+                  + 新增選項
+                </button>
+              ` : ''}
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              ${optionsHtml}
+            </div>
+          </div>
+        `;
+
+        container.appendChild(card);
+      });
+
+      container.querySelectorAll('.builder-prompt-input').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const qIdx = Number(e.target.dataset.qidx);
+          if (builderQuestions[qIdx]) builderQuestions[qIdx].prompt = e.target.value;
+        });
+      });
+
+      container.querySelectorAll('.builder-opt-input').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const qIdx = Number(e.target.dataset.qidx);
+          const oIdx = Number(e.target.dataset.oidx);
+          if (builderQuestions[qIdx]) builderQuestions[qIdx].options[oIdx] = e.target.value;
+        });
+      });
+
+      container.querySelectorAll('.builder-add-opt-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const qIdx = Number(e.currentTarget.dataset.qidx);
+          if (builderQuestions[qIdx] && builderQuestions[qIdx].options.length < 6) {
+            builderQuestions[qIdx].options.push('');
+            renderBuilderQuestions();
+          }
+        });
+      });
+
+      container.querySelectorAll('.builder-del-opt-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const qIdx = Number(e.currentTarget.dataset.qidx);
+          const oIdx = Number(e.currentTarget.dataset.oidx);
+          if (builderQuestions[qIdx] && builderQuestions[qIdx].options.length > 2) {
+            builderQuestions[qIdx].options.splice(oIdx, 1);
+            renderBuilderQuestions();
+          }
+        });
+      });
+
+      container.querySelectorAll('.builder-del-q-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const qIdx = Number(e.currentTarget.dataset.qidx);
+          if (builderQuestions.length > 1) {
+            builderQuestions.splice(qIdx, 1);
+            renderBuilderQuestions();
+          }
+        });
+      });
+
+      container.querySelectorAll('.builder-move-q-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const qIdx = Number(e.currentTarget.dataset.qidx);
+          const dir = Number(e.currentTarget.dataset.dir);
+          const targetIdx = qIdx + dir;
+          if (targetIdx >= 0 && targetIdx < builderQuestions.length) {
+            const tmp = builderQuestions[qIdx];
+            builderQuestions[qIdx] = builderQuestions[targetIdx];
+            builderQuestions[targetIdx] = tmp;
+            renderBuilderQuestions();
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // 8. STUDENT VOTING VIEW RENDERING
+    // =========================================================================
+    function renderStudentView(room, forceRender = true) {
+      const container = document.getElementById('student-questions-container');
+      const roomRes = getRoomResponses(room.roomCode);
+      const myResponses = roomRes
+        .filter((r) => r.voterId === myVoterId)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      const myResByQ = new Map();
+      myResponses.forEach((r) => {
+        if (!myResByQ.has(r.questionId)) {
+          myResByQ.set(r.questionId, r);
+        }
+      });
+
+      const dispatch = getRoomDispatchState(room);
+      const dispatchKey = getDispatchKey(room);
+      const dispatchChanged = dispatchKey !== lastRenderedStudentDispatchKey;
+
+      const banner = document.getElementById('student-dispatch-banner');
+      const bannerDot = document.getElementById('student-dispatch-dot');
+      const bannerText = document.getElementById('student-dispatch-text');
+      const bannerHint = document.getElementById('student-dispatch-hint');
+
+      const progLabel = document.getElementById('student-progress-label');
+      const progAllWrap = document.getElementById('student-progress-all-wrap');
+      const progSingleWrap = document.getElementById('student-progress-single-wrap');
+      const progSingleStatus = document.getElementById('student-progress-single-status');
+      const progSingleSub = document.getElementById('student-progress-single-sub');
+
+      document.getElementById('student-progress-done').textContent = myResByQ.size;
+      document.getElementById('student-progress-total').textContent = room.questions.length;
+
+      if (dispatch.mode === 'single' && dispatch.question) {
+        banner.className = 'rounded-2xl px-4 py-3 border flex flex-wrap items-center justify-between gap-2 shadow-sm transition-all bg-emerald-50 border-emerald-200 text-emerald-800';
+        bannerDot.innerHTML = '<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>';
+        bannerText.textContent = `主播室連線中：第 ${dispatch.questionIndex + 1} 題`;
+        bannerHint.textContent = '主播切換下一題時畫面會自動即時更新';
+        banner.classList.remove('hidden');
+
+        progLabel.textContent = `第 ${dispatch.questionIndex + 1} 題狀態`;
+        progAllWrap.classList.add('hidden');
+        progSingleWrap.classList.remove('hidden');
+        const doneThis = myResByQ.has(dispatch.question.id);
+        progSingleStatus.textContent = doneThis ? '✓ 已回報' : '尚未回報';
+        progSingleStatus.className = `text-sm font-black leading-tight ${doneThis ? 'text-emerald-600' : 'text-amber-600'}`;
+        progSingleSub.textContent = `累計 ${myResByQ.size} / ${room.questions.length} 題`;
+      } else if (dispatch.mode === 'paused') {
+        banner.className = 'rounded-2xl px-4 py-3 border flex flex-wrap items-center justify-between gap-2 shadow-sm transition-all bg-amber-50 border-amber-200 text-amber-800';
+        bannerDot.innerHTML = '<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span>';
+        bannerText.textContent = '主播室目前暫停連線';
+        bannerHint.textContent = '請稍候，連線開啟後畫面會自動即時出現';
+        banner.classList.remove('hidden');
+
+        progLabel.textContent = '累計進度';
+        progAllWrap.classList.remove('hidden');
+        progSingleWrap.classList.add('hidden');
+      } else {
+        banner.classList.add('hidden');
+        progLabel.textContent = '回報進度';
+        progAllWrap.classList.remove('hidden');
+        progSingleWrap.classList.add('hidden');
+      }
+
+      const restoredBadge = document.getElementById('student-restored-badge');
+      const restoredText = document.getElementById('student-restored-text');
+      const identityNote = document.getElementById('student-identity-note');
+      if (myResByQ.size > 0) {
+        restoredBadge.classList.remove('hidden');
+        restoredText.textContent = `已帶回本裝置的回報紀錄（${myResByQ.size} 題），修改後重傳會直接覆蓋原紀錄`;
+      } else {
+        restoredBadge.classList.add('hidden');
+      }
+      if (myVoterIdSource === 'auth') {
+        identityNote.textContent = '同一個瀏覽器（非無痕）重整或重開連結，會自動保留你的匿名身分與紀錄。';
+      } else if (myVoterIdSource === 'session') {
+        identityNote.textContent = '已切換為新同學的暫時作答身分；若共用裝置，投票結束後可再按右側按鈕換人。';
+      } else {
+        identityNote.textContent = '目前為單機暫存模式，重新整理後紀錄不會保留；雲端連線時會自動保留同瀏覽器紀錄。';
+      }
+
+      const nickInput = document.getElementById('student-nickname-input');
+      if (nickInput && !studentNicknameEdited && myResponses.length > 0) {
+        const latestNick = (myResponses[0].nickname || '').trim();
+        nickInput.value = latestNick === '匿名同學' ? '' : latestNick;
+      }
+
+      const visibleEntries = dispatch.mode === 'paused'
+        ? []
+        : dispatch.mode === 'single' && dispatch.question
+          ? [{ q: dispatch.question, qIdx: dispatch.questionIndex }]
+          : room.questions.map((q, qIdx) => ({ q, qIdx }));
+
+      const activeEl = document.activeElement;
+      const isTypingInStudentView = activeEl && (
+        activeEl.id === 'student-nickname-input' ||
+        activeEl.classList?.contains('student-reason-input')
+      );
+      if (!forceRender && !dispatchChanged && isTypingInStudentView && container.children.length === visibleEntries.length) {
+        return;
+      }
+
+      lastRenderedStudentDispatchKey = dispatchKey;
+      container.innerHTML = '';
+
+      if (dispatch.mode === 'paused') {
+        container.innerHTML = `
+          <div class="bg-white rounded-3xl border-2 border-dashed border-amber-300 shadow-sm p-10 text-center space-y-3">
+            <div class="text-5xl animate-pulse">📡</div>
+            <h2 class="text-xl font-black text-slate-800">訊號發射中，等待主播室連線…</h2>
+            <p class="text-sm text-slate-500 max-w-sm mx-auto leading-relaxed">
+              主播室正在準備下一題！連線開啟後題目會自動即時出現在這裡，不需要重新整理網頁喔。
+            </p>
+            <div class="pt-1 text-xs font-bold text-indigo-600">
+              本裝置目前累計完成 ${myResByQ.size} / ${room.questions.length} 題
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      visibleEntries.forEach(({ q, qIdx }) => {
+        const submitted = myResByQ.get(q.id);
+        let draft = studentDrafts.get(q.id);
+        if (!draft || (!draft.dirty && submitted)) {
+          draft = submitted
+            ? { optionIndex: submitted.optionIndex, reason: submitted.reason, dirty: false }
+            : { optionIndex: null, reason: '', dirty: false };
+          studentDrafts.set(q.id, draft);
+        }
+
+        const card = document.createElement('div');
+        card.className = `bg-white rounded-3xl border-2 shadow-sm p-6 sm:p-7 space-y-5 transition-all ${submitted ? 'border-emerald-200' : 'border-slate-200/80'}`;
+
+        const optionsHtml = q.options.map((opt, optIdx) => {
+          const color = OPTION_COLORS[optIdx % OPTION_COLORS.length];
+          const isSelected = draft.optionIndex === optIdx;
+          return `
+            <button
+              type="button"
+              data-qid="${escapeHtml(q.id)}"
+              data-oidx="${optIdx}"
+              class="student-opt-btn w-full text-left p-4 rounded-2xl border-2 transition-all flex items-center gap-3.5 cursor-pointer active:scale-[0.99] ${
+                isSelected
+                  ? `${color.light} ${color.border} ring-4 ${color.ring}`
+                  : 'bg-slate-50/70 border-slate-200 hover:bg-white hover:border-slate-300'
+              }"
+            >
+              <span class="w-9 h-9 rounded-xl ${color.bg} text-white font-black text-sm flex items-center justify-center shrink-0 shadow-sm">
+                ${LETTERS[optIdx] || optIdx + 1}
+              </span>
+              <span class="font-bold text-sm sm:text-base text-slate-800 flex-1">${escapeHtml(opt)}</span>
+              ${isSelected ? `<span class="text-lg">✅</span>` : `<span class="w-5 h-5 rounded-full border-2 border-slate-300 shrink-0"></span>`}
+            </button>
+          `;
+        }).join('');
+
+        card.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="px-3 py-1 rounded-xl bg-indigo-100 text-indigo-700 text-xs font-black">
+              第 ${qIdx + 1} 題
+            </span>
+            ${submitted
+              ? `<span class="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 text-xs font-bold">✓ 已傳回主播室（可隨時修改覆蓋原紀錄）</span>`
+              : `<span class="px-3 py-1 rounded-full bg-amber-100 text-amber-700 text-xs font-bold">尚未回報</span>`
+            }
+          </div>
+
+          <h2 class="text-lg sm:text-xl font-black text-slate-800 leading-snug">
+            ${escapeHtml(q.prompt)}
+          </h2>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            ${optionsHtml}
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs sm:text-sm font-bold text-slate-700">
+              寫下你選擇這個選項的理由 <span class="text-rose-500">*</span>
+            </label>
+            <textarea
+              rows="2"
+              maxlength="200"
+              data-qid="${escapeHtml(q.id)}"
+              placeholder="說說你的觀察或想法，傳回主播室與全班分享..."
+              class="student-reason-input w-full rounded-2xl border border-slate-300 px-4 py-3 text-sm sm:text-base text-slate-800 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 outline-none resize-none"
+            >${escapeHtml(draft.reason || '')}</textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-end gap-3">
+            ${submitted && dispatch.mode === 'single'
+              ? `<span class="text-xs font-bold text-emerald-600 mr-auto">✓ 已完成本題，等待主播室連線下一題（切換前仍可修改）</span>`
+              : ''
+            }
+            <button
+              type="button"
+              data-qid="${escapeHtml(q.id)}"
+              class="student-submit-btn w-full sm:w-auto px-6 py-3 rounded-2xl font-bold text-sm sm:text-base text-white shadow-md active:scale-[0.98] transition-all cursor-pointer ${
+                submitted
+                  ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'
+                  : 'bg-indigo-600 hover:bg-indigo-700 shadow-indigo-200'
+              }"
+            >
+              ${submitted ? '🔄 更新回報給主播室' : '📡 傳回主播室'}
+            </button>
+          </div>
+        `;
+
+        container.appendChild(card);
+      });
+
+      container.querySelectorAll('.student-opt-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const qid = e.currentTarget.dataset.qid;
+          const oidx = Number(e.currentTarget.dataset.oidx);
+          const d = studentDrafts.get(qid) || { optionIndex: null, reason: '', dirty: false };
+          d.optionIndex = oidx;
+          d.dirty = true;
+          studentDrafts.set(qid, d);
+          playTone(['E5']);
+          renderStudentView(room, true);
+        });
+      });
+
+      container.querySelectorAll('.student-reason-input').forEach((ta) => {
+        ta.addEventListener('input', (e) => {
+          const qid = e.target.dataset.qid;
+          const d = studentDrafts.get(qid) || { optionIndex: null, reason: '', dirty: false };
+          d.reason = e.target.value;
+          d.dirty = true;
+          studentDrafts.set(qid, d);
+        });
+      });
+
+      container.querySelectorAll('.student-submit-btn').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+          const qid = e.currentTarget.dataset.qid;
+          const nickInputEl = document.getElementById('student-nickname-input');
+          const nickname = nickInputEl ? nickInputEl.value.trim() : '';
+          if (!nickname) {
+            showToast('請先填寫座號或暱稱喔！', 'warning');
+            setNicknameErrorState(true);
+            if (nickInputEl) {
+              nickInputEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              setTimeout(() => nickInputEl.focus(), 200);
+            }
+            return;
+          }
+
+          const d = studentDrafts.get(qid);
+          if (!d || d.optionIndex === null || d.optionIndex === undefined) {
+            showToast('請先點選一個投票選項喔！', 'warning');
+            return;
+          }
+          const reasonText = (d.reason || '').trim();
+          if (!reasonText) {
+            showToast('請寫下你選擇這個選項的原因喔！', 'warning');
+            return;
+          }
+
+          const isUpdating = myResByQ.has(qid);
+          const ok = await persistVote({
+            roomCode: room.roomCode,
+            voterId: myVoterId,
+            nickname,
+            questionId: qid,
+            optionIndex: d.optionIndex,
+            reason: reasonText
+          });
+
+          if (ok) {
+            d.reason = reasonText;
+            d.dirty = false;
+            playTone(['C5', 'G5']);
+            showToast(
+              isUpdating
+                ? '已更新回報並覆蓋原紀錄！主播室畫面已即時同步 ✨'
+                : '已傳回主播室！畫面已即時更新 ✨',
+              'success'
+            );
+            renderStudentView(room, true);
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // 9. TEACHER DASHBOARD RENDERING
+    // =========================================================================
+    function buildQuestionStats(roomRes, question) {
+      const optionCount = Array.isArray(question.options) ? question.options.length : 0;
+      const qRes = roomRes.filter(
+        (r) => r.questionId === question.id && r.optionIndex >= 0 && r.optionIndex < optionCount
+      );
+      const counts = Array(optionCount).fill(0);
+      qRes.forEach((r) => {
+        counts[r.optionIndex]++;
+      });
+      const total = qRes.length;
+      const pcts = counts.map((c) => (total > 0 ? Math.round((c / total) * 100) : 0));
+      return { qRes, counts, pcts, total };
+    }
+
+    function renderBarList(container, question, stats, baselinePcts = null) {
+      if (!container) return;
+      container.innerHTML = '';
+
+      if (blindMode) {
+        const notice = document.createElement('div');
+        notice.className = 'px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold flex items-center gap-1.5';
+        notice.innerHTML = '<span>📺</span><span>廣告時間，票數與比例暫時隱藏中</span>';
+        container.appendChild(notice);
+      }
+
+      question.options.forEach((opt, optIdx) => {
+        const color = OPTION_COLORS[optIdx % OPTION_COLORS.length] || OPTION_COLORS[0];
+        const count = stats.counts[optIdx] || 0;
+        const pct = stats.pcts[optIdx] || 0;
+
+        let deltaHtml = '';
+        if (!blindMode && Array.isArray(baselinePcts)) {
+          const delta = pct - (baselinePcts[optIdx] || 0);
+          if (delta > 0) {
+            deltaHtml = `<span class="px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700 text-[11px] font-black">+${delta}%</span>`;
+          } else if (delta < 0) {
+            deltaHtml = `<span class="px-1.5 py-0.5 rounded-md bg-rose-100 text-rose-700 text-[11px] font-black">${delta}%</span>`;
+          } else {
+            deltaHtml = `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500 text-[11px] font-bold">0%</span>`;
+          }
+        }
+
+        const row = document.createElement('div');
+        row.className = 'space-y-1.5';
+        row.innerHTML = `
+          <div class="flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-6 h-6 rounded-lg ${color.bg} text-white font-black text-[11px] flex items-center justify-center shrink-0">
+                ${LETTERS[optIdx] || optIdx + 1}
+              </span>
+              <span class="font-bold text-slate-800 truncate">${escapeHtml(opt)}</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0 font-bold text-slate-600">
+              ${blindMode
+                ? '<span class="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-700 text-xs font-black">? 票（?%）</span>'
+                : `<span>${count} 票</span><span class="${color.text} font-black">${pct}%</span>${deltaHtml}`
+              }
+            </div>
+          </div>
+          <div class="w-full h-3.5 rounded-full bg-slate-100 overflow-hidden">
+            <div
+              class="vote-bar-fill h-full rounded-full ${blindMode ? 'bg-amber-200/80' : color.bar}"
+              style="width: ${blindMode ? 0 : pct}%;"
+            ></div>
+          </div>
+        `;
+        container.appendChild(row);
+      });
+    }
+
+    function renderTeacherDispatchBar(room) {
+      const barEl = document.getElementById('teacher-dispatch-bar');
+      const statusEl = document.getElementById('dispatch-status-text');
+      const listEl = document.getElementById('dispatch-buttons-list');
+      if (!barEl || !statusEl || !listEl) return;
+
+      const ds = getRoomDispatchState(room);
+      if (ds.mode === 'single' && ds.question) {
+        barEl.className = 'bg-white rounded-3xl border-2 border-emerald-300 shadow-sm p-4 sm:p-5 space-y-3';
+        statusEl.textContent = `目前模式：正在現場連線「第 ${ds.questionIndex + 1} 題」（特派員畫面只顯示這一題）`;
+      } else if (ds.mode === 'paused') {
+        barEl.className = 'bg-white rounded-3xl border-2 border-amber-300 shadow-sm p-4 sm:p-5 space-y-3';
+        statusEl.textContent = '目前模式：暫停連線（特派員畫面顯示等候主播室連線）';
+      } else {
+        barEl.className = 'bg-white rounded-3xl border-2 border-indigo-200 shadow-sm p-4 sm:p-5 space-y-3';
+        statusEl.textContent = '目前模式：開放全部題目（特派員可自由回報）';
+      }
+
+      listEl.innerHTML = '';
+
+      room.questions.forEach((q, idx) => {
+        const isActive = ds.mode === 'single' && ds.questionId === q.id;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black bg-emerald-600 text-white border border-emerald-600 shadow-sm cursor-default'
+          : 'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition-all cursor-pointer active:scale-95';
+        btn.innerHTML = isActive
+          ? `<span class="w-2 h-2 rounded-full bg-white animate-pulse"></span><span>第 ${idx + 1} 題（連線中）</span>`
+          : `<span>📡 切換連線第 ${idx + 1} 題</span>`;
+        btn.addEventListener('click', () => {
+          if (isActive) return;
+          updateRoomDispatch(room.roomCode, 'single', q.id);
+        });
+        listEl.appendChild(btn);
+      });
+
+      const divider = document.createElement('span');
+      divider.className = 'hidden sm:inline-block w-px h-6 bg-slate-200 mx-1';
+      listEl.appendChild(divider);
+
+      const allActive = ds.mode === 'all';
+      const allBtn = document.createElement('button');
+      allBtn.type = 'button';
+      allBtn.className = allActive
+        ? 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black bg-indigo-600 text-white border border-indigo-600 shadow-sm cursor-default'
+        : 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 transition-all cursor-pointer active:scale-95';
+      allBtn.textContent = allActive ? '🔓 全部開放中' : '🔓 開放全部題目';
+      allBtn.addEventListener('click', () => {
+        if (allActive) return;
+        updateRoomDispatch(room.roomCode, 'all');
+      });
+      listEl.appendChild(allBtn);
+
+      const pausedActive = ds.mode === 'paused';
+      const pauseBtn = document.createElement('button');
+      pauseBtn.type = 'button';
+      pauseBtn.className = pausedActive
+        ? 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-black bg-amber-500 text-white border border-amber-500 shadow-sm cursor-default'
+        : 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition-all cursor-pointer active:scale-95';
+      pauseBtn.textContent = pausedActive ? '⏸️ 已暫停連線' : '⏸️ 暫停連線';
+      pauseBtn.addEventListener('click', () => {
+        if (pausedActive) return;
+        updateRoomDispatch(room.roomCode, 'paused');
+      });
+      listEl.appendChild(pauseBtn);
+    }
+
+    function updateBroadcastStatusUI() {
+      const btn = document.getElementById('btn-toggle-blind');
+      const statusPill = document.getElementById('blind-mode-banner');
+      if (!btn || !statusPill) return;
+
+      if (blindMode) {
+        btn.className = 'w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5';
+        btn.innerHTML = '<span class="text-xs sm:text-sm font-black whitespace-nowrap">📡 點此播報</span><span class="text-[11px] font-bold text-emerald-50 whitespace-nowrap">開放票數與報告</span>';
+
+        statusPill.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold shrink-0';
+        statusPill.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 shrink-0"></span><span>廣告時間，稍後揭曉</span>';
+      } else {
+        btn.className = 'w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white shadow-sm hover:shadow active:scale-[0.98] transition-all cursor-pointer flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5';
+        btn.innerHTML = '<span class="text-xs sm:text-sm font-black whitespace-nowrap">📺 進廣告</span><span class="text-[11px] font-bold text-amber-50 whitespace-nowrap">隱藏票數與報告</span>';
+
+        statusPill.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-700 text-xs font-bold shrink-0';
+        statusPill.innerHTML = '<span class="relative flex h-2 w-2 shrink-0"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2 w-2 bg-rose-500"></span></span><span>播報中</span>';
+      }
+    }
+
+    function renderCompletionProgressCard(room, roomRes, uniqueVoters) {
+      const labelEl = document.getElementById('stat-progress-label');
+      const pctEl = document.getElementById('stat-progress-pct');
+      const valEl = document.getElementById('stat-progress-value');
+      const barEl = document.getElementById('stat-progress-bar');
+      const subEl = document.getElementById('stat-progress-sub');
+      if (!labelEl || !pctEl || !valEl || !barEl || !subEl) return;
+
+      const totalParticipants = uniqueVoters.size;
+      const qCount = Array.isArray(room.questions) ? room.questions.length : 0;
+      const ds = getRoomDispatchState(room);
+
+      if (ds.mode === 'single' && ds.question) {
+        const answeredSet = new Set();
+        roomRes.forEach((r) => {
+          if (r.questionId === ds.question.id) {
+            answeredSet.add(r.voterId);
+          }
+        });
+        const answeredCount = answeredSet.size;
+        const pct = totalParticipants > 0
+          ? Math.min(100, Math.round((answeredCount / totalParticipants) * 100))
+          : 0;
+        const remaining = Math.max(0, totalParticipants - answeredCount);
+        const isAllDone = totalParticipants > 0 && remaining === 0;
+
+        labelEl.textContent = `第 ${ds.questionIndex + 1} 題回報進度`;
+        pctEl.textContent = `${pct}%`;
+        pctEl.className = isAllDone
+          ? 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-black shrink-0'
+          : 'px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-black shrink-0';
+        valEl.textContent = `${answeredCount} / ${totalParticipants} 人`;
+        barEl.style.width = `${pct}%`;
+        barEl.className = `vote-bar-fill h-full rounded-full ${isAllDone ? 'bg-emerald-500' : 'bg-indigo-500'}`;
+        if (totalParticipants === 0) {
+          subEl.textContent = '等待特派員連線回報...';
+          subEl.className = 'text-[11px] font-semibold text-slate-400 truncate';
+        } else if (isAllDone) {
+          subEl.textContent = '🎉 本題全員已完成回報！';
+          subEl.className = 'text-[11px] font-bold text-emerald-600 truncate';
+        } else {
+          subEl.textContent = `還差 ${remaining} 人尚未回報`;
+          subEl.className = 'text-[11px] font-semibold text-amber-600 truncate';
+        }
+        return;
+      }
+
+      const validQIds = new Set((room.questions || []).map((q) => q.id));
+      const answersByVoter = new Map();
+      roomRes.forEach((r) => {
+        if (!validQIds.has(r.questionId)) return;
+        if (!answersByVoter.has(r.voterId)) answersByVoter.set(r.voterId, new Set());
+        answersByVoter.get(r.voterId).add(r.questionId);
+      });
+
+      let totalValidAnswers = 0;
+      let completedAllCount = 0;
+      answersByVoter.forEach((qSet) => {
+        totalValidAnswers += qSet.size;
+        if (qCount > 0 && qSet.size >= qCount) completedAllCount++;
+      });
+
+      const expectedTotal = totalParticipants * qCount;
+      const pct = expectedTotal > 0 ? Math.min(100, Math.round((totalValidAnswers / expectedTotal) * 100)) : 0;
+      const isPaused = ds.mode === 'paused';
+      const isAllDone = totalParticipants > 0 && qCount > 0 && pct === 100;
+
+      labelEl.textContent = isPaused ? '累計完成度（暫停中）' : '全部題目完成度';
+      pctEl.textContent = `${pct}%`;
+      pctEl.className = isPaused
+        ? 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[11px] font-black shrink-0'
+        : isAllDone
+          ? 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[11px] font-black shrink-0'
+          : 'px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-black shrink-0';
+      valEl.textContent = `${completedAllCount} / ${totalParticipants} 人`;
+      barEl.style.width = `${pct}%`;
+      barEl.className = `vote-bar-fill h-full rounded-full ${isPaused ? 'bg-amber-400' : isAllDone ? 'bg-emerald-500' : 'bg-indigo-500'}`;
+
+      if (totalParticipants === 0 || qCount === 0) {
+        subEl.textContent = isPaused ? '暫停連線中，開啟後開始統計' : '等待特派員連線回報...';
+        subEl.className = 'text-[11px] font-semibold text-slate-400 truncate';
+      } else if (isPaused) {
+        subEl.textContent = `已答滿全部 ${completedAllCount} 人・暫停中`;
+        subEl.className = 'text-[11px] font-semibold text-amber-600 truncate';
+      } else if (isAllDone) {
+        subEl.textContent = '🎉 全員已答滿所有題目！';
+        subEl.className = 'text-[11px] font-bold text-emerald-600 truncate';
+      } else {
+        subEl.textContent = `已答滿全部 ${completedAllCount} 人・平均 ${pct}%`;
+        subEl.className = 'text-[11px] font-semibold text-slate-500 truncate';
+      }
+    }
+
+    function renderTeacherDashboard(room) {
+      const roomRes = getRoomResponses(room.roomCode);
+      const uniqueVoters = new Set(roomRes.map((r) => r.voterId));
+
+      document.getElementById('stat-participants').textContent = uniqueVoters.size;
+      document.getElementById('stat-total-votes').textContent = roomRes.length;
+      document.getElementById('stat-question-count').textContent = room.questions.length;
+
+      updateBroadcastStatusUI();
+      renderCompletionProgressCard(room, roomRes, uniqueVoters);
+
+      if (room.questions.length > 0) {
+        if (!room.questions.some((q) => q.id === selectedSingleQId)) {
+          selectedSingleQId = room.questions[0].id;
+        }
+        if (!room.questions.some((q) => q.id === compareLeftQId)) {
+          compareLeftQId = room.questions[0].id;
+        }
+        if (!room.questions.some((q) => q.id === compareRightQId)) {
+          compareRightQId = room.questions.length > 1 ? room.questions[1].id : room.questions[0].id;
+        }
+      }
+
+      renderTeacherDispatchBar(room);
+
+      if (activeDashboardTab === 'single') {
+        renderSingleTab(room, roomRes);
+      } else if (activeDashboardTab === 'compare') {
+        renderCompareTab(room, roomRes);
+      } else {
+        renderOverviewTab(room, roomRes);
+      }
+    }
+
+    function renderSingleTab(room, roomRes) {
+      const pillsEl = document.getElementById('single-question-pills');
+      pillsEl.innerHTML = '';
+
+      room.questions.forEach((q, idx) => {
+        const isActive = q.id === selectedSingleQId;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isActive
+          ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 text-white shadow-sm cursor-pointer transition-all'
+          : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer transition-all';
+        btn.textContent = `第 ${idx + 1} 題`;
+        btn.addEventListener('click', () => {
+          selectedSingleQId = q.id;
+          selectedReasonOptionFilter = 'all';
+          renderTeacherDashboard(room);
+        });
+        pillsEl.appendChild(btn);
+      });
+
+      const qIdx = room.questions.findIndex((q) => q.id === selectedSingleQId);
+      const question = room.questions[qIdx];
+      if (!question) return;
+
+      const stats = buildQuestionStats(roomRes, question);
+      document.getElementById('single-q-badge').textContent = `第 ${qIdx + 1} 題`;
+      document.getElementById('single-q-title').textContent = question.prompt;
+      document.getElementById('single-q-total').textContent = blindMode ? '?' : stats.total;
+
+      const singleDispatchBtn = document.getElementById('btn-single-dispatch-this');
+      if (singleDispatchBtn) {
+        const ds = getRoomDispatchState(room);
+        const isCurrentDispatched = ds.mode === 'single' && ds.questionId === question.id;
+        if (isCurrentDispatched) {
+          singleDispatchBtn.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white border border-emerald-600 cursor-default';
+          singleDispatchBtn.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span><span>現場連線中</span>';
+        } else {
+          singleDispatchBtn.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold border transition-all cursor-pointer active:scale-95 bg-emerald-50 hover:bg-emerald-100 border-emerald-200 text-emerald-700';
+          singleDispatchBtn.textContent = '📤 切換連線這題';
+        }
+      }
+
+      renderBarList(document.getElementById('single-chart-bars'), question, stats);
+
+      const filterEl = document.getElementById('reasons-filter-pills');
+      filterEl.innerHTML = '';
+      const addFilterPill = (val, label, count) => {
+        const active = selectedReasonOptionFilter === val;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = active
+          ? 'px-3 py-1.5 rounded-full text-xs font-bold bg-slate-800 text-white cursor-pointer transition-all'
+          : 'px-3 py-1.5 rounded-full text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer transition-all';
+        btn.textContent = blindMode ? label : `${label} (${count})`;
+        btn.addEventListener('click', () => {
+          selectedReasonOptionFilter = val;
+          renderSingleTab(room, roomRes);
+        });
+        filterEl.appendChild(btn);
+      };
+      addFilterPill('all', '全部報告', stats.qRes.length);
+      question.options.forEach((opt, optIdx) => {
+        addFilterPill(String(optIdx), `${LETTERS[optIdx] || optIdx + 1}. ${opt}`, stats.counts[optIdx] || 0);
+      });
+
+      const listEl = document.getElementById('reasons-wall-list');
+      listEl.innerHTML = '';
+
+      if (blindMode) {
+        listEl.innerHTML = `
+          <div class="p-8 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+            <div class="text-3xl">🙈</div>
+            <p class="text-sm font-bold text-amber-900">觀測報告暫時隱藏中</p>
+            <p class="text-xs text-amber-800/80">點擊右上方「點此播報」後即可顯示所有同學的報告</p>
+          </div>
+        `;
+        return;
+      }
+
+      const filtered = stats.qRes
+        .filter((r) => selectedReasonOptionFilter === 'all' || String(r.optionIndex) === selectedReasonOptionFilter)
+        .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-8 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-1.5">
+            <div class="text-3xl">📝</div>
+            <p class="text-sm font-bold text-slate-600">目前還沒有收到這類觀測報告</p>
+            <p class="text-xs text-slate-400">邀請學生掃描 QR Code 進入現場連線區回報後，想法會即時出現在這裡</p>
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach((res) => {
+        const color = OPTION_COLORS[res.optionIndex % OPTION_COLORS.length] || OPTION_COLORS[0];
+        const optText = question.options[res.optionIndex] || '';
+        const card = document.createElement('div');
+        card.className = `p-4 rounded-2xl border ${color.border} ${color.light} space-y-2`;
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black ${color.pill}">
+              ${LETTERS[res.optionIndex] || res.optionIndex + 1}. ${escapeHtml(optText)}
+            </span>
+            <span class="text-[11px] font-bold text-slate-500">${escapeHtml(res.nickname || '匿名同學')}</span>
+          </div>
+          <p class="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">${escapeHtml(res.reason)}</p>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    function openRandomReasonModal() {
+      if (!activeRoomCode) return;
+      const room = roomsMap.get(activeRoomCode);
+      if (!room) return;
+      if (blindMode) {
+        showToast('目前為廣告時間，請先點擊「點此播報」再進行隨機現場連線！', 'warning');
+        return;
+      }
+      const question = room.questions.find((q) => q.id === selectedSingleQId);
+      if (!question) return;
+
+      const roomRes = getRoomResponses(room.roomCode);
+      const stats = buildQuestionStats(roomRes, question);
+      const pool = stats.qRes.filter(
+        (r) => (selectedReasonOptionFilter === 'all' || String(r.optionIndex) === selectedReasonOptionFilter) && (r.reason || '').trim()
+      );
+      if (pool.length === 0) {
+        showToast('目前這個分類還沒有觀測報告可以連線喔！', 'info');
+        return;
+      }
+
+      let candidates = pool;
+      if (pool.length > 1 && lastRandomReasonId) {
+        candidates = pool.filter((r) => r.id !== lastRandomReasonId);
+      }
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      lastRandomReasonId = chosen.id;
+
+      const color = OPTION_COLORS[chosen.optionIndex % OPTION_COLORS.length] || OPTION_COLORS[0];
+      const optBadge = document.getElementById('random-modal-option');
+      optBadge.className = `px-3 py-1 rounded-full text-xs font-black ${color.pill}`;
+      optBadge.textContent = `${LETTERS[chosen.optionIndex] || chosen.optionIndex + 1}. ${question.options[chosen.optionIndex] || ''}`;
+
+      document.getElementById('random-modal-author').textContent = chosen.nickname || '匿名同學';
+      document.getElementById('random-modal-text').textContent = chosen.reason || '';
+      playTone(['C5', 'E5', 'G5']);
+      document.getElementById('random-reason-modal').classList.remove('hidden');
+    }
+
+    function openPairDetailModal(leftQ, leftIdx, rightQ, rightIdx, rIdx, cIdx, pairs, optionsMatch) {
+      document.getElementById('pair-modal-subtitle').textContent = `共 ${pairs.length} 位特派員呈現這個組合`;
+      document.getElementById('pair-modal-left-badge').textContent = `第 ${leftIdx + 1} 題：${LETTERS[rIdx] || rIdx + 1}. ${leftQ.options[rIdx] || ''}`;
+      document.getElementById('pair-modal-right-badge').textContent = `第 ${cIdx + 1} 題：${LETTERS[cIdx] || cIdx + 1}. ${rightQ.options[cIdx] || ''}`;
+
+      const listEl = document.getElementById('pair-modal-list');
+      listEl.innerHTML = '';
+
+      const leftColor = OPTION_COLORS[rIdx % OPTION_COLORS.length] || OPTION_COLORS[0];
+      const rightColor = OPTION_COLORS[cIdx % OPTION_COLORS.length] || OPTION_COLORS[0];
+      const statusBadgeHtml = optionsMatch
+        ? (rIdx === cIdx
+            ? '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">立場一致</span>'
+            : '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">立場轉變 ✨</span>')
+        : '';
+
+      pairs.forEach((p) => {
+        const card = document.createElement('div');
+        card.className = 'p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-2.5';
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-black text-slate-800">${escapeHtml(p.nickname || '匿名同學')}</span>
+            ${statusBadgeHtml}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div class="p-3 rounded-xl border ${leftColor.border} ${leftColor.light} space-y-1">
+              <div class="text-[11px] font-black ${leftColor.text}">第 ${leftIdx + 1} 題・${escapeHtml(leftQ.options[rIdx] || '')}</div>
+              <p class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(p.leftRes?.reason || '（未填寫理由）')}</p>
+            </div>
+            <div class="p-3 rounded-xl border ${rightColor.border} ${rightColor.light} space-y-1">
+              <div class="text-[11px] font-black ${rightColor.text}">第 ${rightIdx + 1} 題・${escapeHtml(rightQ.options[cIdx] || '')}</div>
+              <p class="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">${escapeHtml(p.rightRes?.reason || '（未填寫理由）')}</p>
+            </div>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+
+      playTone(['E5']);
+      document.getElementById('pair-detail-modal').classList.remove('hidden');
+    }
+
+    function renderCompareTab(room, roomRes) {
+      const needTwo = document.getElementById('compare-need-two');
+      const wrapper = document.getElementById('compare-content-wrapper');
+
+      if (room.questions.length < 2) {
+        needTwo.classList.remove('hidden');
+        wrapper.classList.add('hidden');
+        return;
+      }
+      needTwo.classList.add('hidden');
+      wrapper.classList.remove('hidden');
+
+      const leftSelect = document.getElementById('compare-left-select');
+      const rightSelect = document.getElementById('compare-right-select');
+
+      const populateSelect = (sel, selectedId) => {
+        sel.innerHTML = '';
+        room.questions.forEach((q, idx) => {
+          const opt = document.createElement('option');
+          opt.value = q.id;
+          opt.textContent = `第 ${idx + 1} 題：${q.prompt}`;
+          if (q.id === selectedId) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      };
+
+      populateSelect(leftSelect, compareLeftQId);
+      populateSelect(rightSelect, compareRightQId);
+
+      const leftIdx = room.questions.findIndex((q) => q.id === compareLeftQId);
+      const rightIdx = room.questions.findIndex((q) => q.id === compareRightQId);
+      const leftQ = room.questions[leftIdx];
+      const rightQ = room.questions[rightIdx];
+      if (!leftQ || !rightQ) return;
+
+      const leftStats = buildQuestionStats(roomRes, leftQ);
+      const rightStats = buildQuestionStats(roomRes, rightQ);
+
+      const optionsMatch = (
+        leftQ.id !== rightQ.id &&
+        leftQ.options.length === rightQ.options.length &&
+        leftQ.options.every((opt, i) => opt.trim() === rightQ.options[i].trim())
+      );
+
+      document.getElementById('cmp-left-badge').textContent = `第 ${leftIdx + 1} 題`;
+      document.getElementById('cmp-left-title').textContent = leftQ.prompt;
+      document.getElementById('cmp-left-total').textContent = blindMode ? '隱藏' : `${leftStats.total} 票`;
+
+      document.getElementById('cmp-right-badge').textContent = `第 ${rightIdx + 1} 題`;
+      document.getElementById('cmp-right-title').textContent = rightQ.prompt;
+      document.getElementById('cmp-right-total').textContent = blindMode ? '隱藏' : `${rightStats.total} 票`;
+
+      renderBarList(document.getElementById('cmp-left-bars'), leftQ, leftStats);
+      renderBarList(
+        document.getElementById('cmp-right-bars'),
+        rightQ,
+        rightStats,
+        optionsMatch ? leftStats.pcts : null
+      );
+
+      document.getElementById('cmp-delta-hint').classList.toggle('hidden', !optionsMatch || blindMode);
+
+      const leftByVoter = new Map();
+      leftStats.qRes.forEach((r) => leftByVoter.set(r.voterId, r));
+      const rightByVoter = new Map();
+      rightStats.qRes.forEach((r) => rightByVoter.set(r.voterId, r));
+
+      const matrix = leftQ.options.map(() => rightQ.options.map(() => []));
+      let pairedCount = 0;
+
+      leftByVoter.forEach((lRes, voterId) => {
+        const rRes = rightByVoter.get(voterId);
+        if (!rRes) return;
+        if (
+          lRes.optionIndex >= 0 && lRes.optionIndex < leftQ.options.length &&
+          rRes.optionIndex >= 0 && rRes.optionIndex < rightQ.options.length
+        ) {
+          matrix[lRes.optionIndex][rRes.optionIndex].push({
+            voterId,
+            nickname: rRes.nickname || lRes.nickname || '匿名同學',
+            leftRes: lRes,
+            rightRes: rRes
+          });
+          pairedCount++;
+        }
+      });
+
+      document.getElementById('cmp-paired-count').textContent = blindMode
+        ? '雙題皆作答：隱藏中'
+        : `雙題皆作答：${pairedCount} 人`;
+
+      const matrixEl = document.getElementById('cmp-matrix-container');
+      matrixEl.innerHTML = '';
+
+      if (blindMode) {
+        matrixEl.innerHTML = `
+          <div class="p-8 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+            <div class="text-3xl">🙈</div>
+            <p class="text-sm font-bold text-amber-900">風向變化比對暫時隱藏中</p>
+            <p class="text-xs text-amber-800/80">點擊「點此播報」即可顯示學生的立場流向與對照報告</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (pairedCount === 0) {
+        matrixEl.innerHTML = `
+          <div class="p-8 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-1.5">
+            <div class="text-3xl">🔀</div>
+            <p class="text-sm font-bold text-slate-600">目前還沒有同時完成這兩題的特派員</p>
+            <p class="text-xs text-slate-400">等同學完成兩題回報後，這裡會自動呈現立場流向與人數分布</p>
+          </div>
+        `;
+        return;
+      }
+
+      let maxCell = 1;
+      matrix.forEach((row) => row.forEach((cell) => {
+        if (cell.length > maxCell) maxCell = cell.length;
+      }));
+
+      const table = document.createElement('table');
+      table.className = 'w-full border-separate border-spacing-1.5 min-w-[540px]';
+
+      // Header row
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      headRow.innerHTML = `
+        <th class="p-3 text-left text-xs font-black text-slate-500 bg-slate-50 rounded-xl align-bottom w-40">
+          <div class="text-violet-600">比對：第 ${rightIdx + 1} 題 →</div>
+          <div class="text-indigo-600 mt-0.5">↓ 基準：第 ${leftIdx + 1} 題</div>
+        </th>
+      `;
+      rightQ.options.forEach((opt, cIdx) => {
+        const color = OPTION_COLORS[cIdx % OPTION_COLORS.length] || OPTION_COLORS[0];
+        const th = document.createElement('th');
+        th.className = `p-2.5 text-center rounded-xl ${color.light} border ${color.border} text-xs font-bold text-slate-800`;
+        th.innerHTML = `
+          <span class="inline-flex w-5 h-5 rounded-md ${color.bg} text-white text-[10px] font-black items-center justify-center mr-1 align-middle">${LETTERS[cIdx] || cIdx + 1}</span>
+          <span class="align-middle">${escapeHtml(opt)}</span>
+        `;
+        headRow.appendChild(th);
+      });
+      const sumTh = document.createElement('th');
+      sumTh.className = 'p-2.5 text-center rounded-xl bg-slate-100 text-xs font-black text-slate-600 w-20';
+      sumTh.textContent = '小計';
+      headRow.appendChild(sumTh);
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      // Body rows
+      const tbody = document.createElement('tbody');
+      leftQ.options.forEach((opt, rIdx) => {
+        const tr = document.createElement('tr');
+        const rowColor = OPTION_COLORS[rIdx % OPTION_COLORS.length] || OPTION_COLORS[0];
+        const rowTotal = matrix[rIdx].reduce((acc, cell) => acc + cell.length, 0);
+
+        const rowHeader = document.createElement('th');
+        rowHeader.className = `p-2.5 text-left rounded-xl ${rowColor.light} border ${rowColor.border} text-xs font-bold text-slate-800`;
+        rowHeader.innerHTML = `
+          <span class="inline-flex w-5 h-5 rounded-md ${rowColor.bg} text-white text-[10px] font-black items-center justify-center mr-1 align-middle">${LETTERS[rIdx] || rIdx + 1}</span>
+          <span class="align-middle">${escapeHtml(opt)}</span>
+        `;
+        tr.appendChild(rowHeader);
+
+        matrix[rIdx].forEach((cell, cIdx) => {
+          const td = document.createElement('td');
+          td.className = 'p-0';
+          const count = cell.length;
+          if (count === 0) {
+            td.innerHTML = `<div class="h-16 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-center text-xs font-bold text-slate-300">0</div>`;
+          } else {
+            const ratio = count / maxCell;
+            const bgAlpha = 0.14 + ratio * 0.72;
+            const isDarkBg = ratio > 0.52;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.style.backgroundColor = `rgba(79, 70, 229, ${bgAlpha.toFixed(2)})`;
+            btn.className = `w-full h-16 rounded-xl flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer hover:scale-[1.03] hover:ring-2 hover:ring-indigo-400 active:scale-[0.98] ${
+              isDarkBg ? 'text-white' : 'text-indigo-950'
+            }`;
+            const rowPct = rowTotal > 0 ? Math.round((count / rowTotal) * 100) : 0;
+            const stayTag = (optionsMatch && rIdx === cIdx)
+              ? `<span class="text-[10px] font-bold ${isDarkBg ? 'text-indigo-100' : 'text-indigo-600'}">未變・${rowPct}%</span>`
+              : `<span class="text-[10px] font-bold ${isDarkBg ? 'text-indigo-100' : 'text-indigo-700'}">${optionsMatch ? '轉變・' : ''}${rowPct}%</span>`;
+            btn.innerHTML = `<span class="text-lg font-black leading-none">${count} 人</span>${stayTag}`;
+            btn.addEventListener('click', () => {
+              openPairDetailModal(leftQ, leftIdx, rightQ, rightIdx, rIdx, cIdx, cell, optionsMatch);
+            });
+            td.appendChild(btn);
+          }
+          tr.appendChild(td);
+        });
+
+        const totalTd = document.createElement('td');
+        totalTd.className = 'p-2 text-center rounded-xl bg-slate-50 border border-slate-200/70 text-xs font-black text-slate-600';
+        totalTd.textContent = `${rowTotal} 人`;
+        tr.appendChild(totalTd);
+
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      matrixEl.appendChild(table);
+    }
+
+    function renderOverviewTab(room, roomRes) {
+      const wrapper = document.getElementById('overview-table-wrapper');
+      wrapper.innerHTML = '';
+
+      if (blindMode) {
+        wrapper.innerHTML = `
+          <div class="p-8 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+            <div class="text-3xl">🙈</div>
+            <p class="text-sm font-bold text-amber-900">觀測紀錄表暫時隱藏中</p>
+            <p class="text-xs text-amber-800/80">點擊右上方「點此播報」即可顯示所有特派員的跨題紀錄</p>
+          </div>
+        `;
+        return;
+      }
+
+      if (roomRes.length === 0) {
+        wrapper.innerHTML = `
+          <div class="p-8 rounded-2xl bg-slate-50 border border-dashed border-slate-300 text-center space-y-1.5">
+            <div class="text-3xl">📋</div>
+            <p class="text-sm font-bold text-slate-600">目前還沒有任何回報紀錄</p>
+            <p class="text-xs text-slate-400">邀請學生掃描 QR Code 進入現場連線區後，這裡會即時整理所有紀錄</p>
+          </div>
+        `;
+        return;
+      }
+
+      // Group responses by voter
+      const voterMap = new Map();
+      roomRes.forEach((r) => {
+        if (!voterMap.has(r.voterId)) {
+          voterMap.set(r.voterId, { voterId: r.voterId, nickname: r.nickname || '匿名同學', latestAt: r.updatedAt || 0, answers: new Map() });
+        }
+        const entry = voterMap.get(r.voterId);
+        if ((r.updatedAt || 0) >= entry.latestAt) {
+          entry.latestAt = r.updatedAt || 0;
+          if (r.nickname) entry.nickname = r.nickname;
+        }
+        const prev = entry.answers.get(r.questionId);
+        if (!prev || (r.updatedAt || 0) >= (prev.updatedAt || 0)) {
+          entry.answers.set(r.questionId, r);
+        }
+      });
+
+      const voters = Array.from(voterMap.values()).sort((a, b) =>
+        String(a.nickname).localeCompare(String(b.nickname), 'zh-Hant', { numeric: true })
+      );
+
+      const table = document.createElement('table');
+      table.className = 'w-full text-left border-separate border-spacing-0 min-w-[640px]';
+
+      const thead = document.createElement('thead');
+      const headTr = document.createElement('tr');
+      headTr.innerHTML = `
+        <th class="sticky left-0 z-10 bg-slate-100 px-4 py-3 text-xs font-black text-slate-700 rounded-tl-2xl border-b border-slate-200 w-32">特派員</th>
+      `;
+      room.questions.forEach((q, idx) => {
+        const isLast = idx === room.questions.length - 1;
+        const th = document.createElement('th');
+        th.className = `bg-slate-100 px-4 py-3 text-xs font-black text-slate-700 border-b border-slate-200 min-w-[200px] ${isLast ? 'rounded-tr-2xl' : ''}`;
+        th.innerHTML = `<span class="text-indigo-600">第 ${idx + 1} 題：</span>${escapeHtml(q.prompt)}`;
+        headTr.appendChild(th);
+      });
+      thead.appendChild(headTr);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      voters.forEach((v, vIdx) => {
+        const tr = document.createElement('tr');
+        const rowBg = vIdx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70';
+
+        const nameTd = document.createElement('td');
+        nameTd.className = `sticky left-0 z-10 ${rowBg} px-4 py-3.5 text-sm font-black text-slate-800 border-b border-slate-100 align-top`;
+        nameTd.textContent = v.nickname;
+        tr.appendChild(nameTd);
+
+        room.questions.forEach((q) => {
+          const td = document.createElement('td');
+          td.className = `${rowBg} px-4 py-3.5 border-b border-slate-100 align-top`;
+          const ans = v.answers.get(q.id);
+          if (!ans) {
+            td.innerHTML = '<span class="text-xs font-semibold text-slate-300">尚未作答</span>';
+          } else {
+            const color = OPTION_COLORS[ans.optionIndex % OPTION_COLORS.length] || OPTION_COLORS[0];
+            const optText = q.options[ans.optionIndex] || '';
+            td.innerHTML = `
+              <div class="space-y-1.5">
+                <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-black ${color.pill}">
+                  ${LETTERS[ans.optionIndex] || ans.optionIndex + 1}. ${escapeHtml(optText)}
+                </span>
+                <p class="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap">${escapeHtml(ans.reason || '')}</p>
+              </div>
+            `;
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrapper.appendChild(table);
+    }
+
+    // =========================================================================
+    // 10. EVENT LISTENERS
+    // =========================================================================
+    function bindEventListeners() {
+      // Landing actions
+      document.getElementById('btn-landing-create').addEventListener('click', () => openBuilder(null));
+      document.getElementById('btn-landing-reenter').addEventListener('click', () => openTeacherReenterModal());
+      document.getElementById('btn-landing-demo').addEventListener('click', () => {
+        enterRoom(DEMO_ROOM_CODE, 'teacher');
+        showToast('歡迎進入「AI 進入校園」範例主播室！可以試試看切換題目與比一比 ✨', 'success');
+      });
+
+      // Student join by code
+      document.getElementById('landing-join-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('landing-room-input');
+        const btn = document.getElementById('btn-landing-join-submit');
+        const code = normalizeRoomCode(input.value);
+        if (!code) {
+          showToast('請輸入主播提供的連線代碼喔！', 'warning');
+          input.focus();
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = '連線中...';
+        try {
+          const room = await fetchSingleRoom(code);
+          if (!room) {
+            showToast(`找不到連線代碼「${code}」的觀測站，請確認代碼是否正確！`, 'warning');
+            return;
+          }
+          input.value = '';
+          enterRoom(code, 'student');
+          showToast(`已連線至「${room.title}」！`, 'success');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '現場連線';
+        }
+      });
+
+      // Top navigation controls
+      document.getElementById('nav-teacher-btn').addEventListener('click', () => {
+        if (activeRole !== 'teacher') return;
+        showView('teacher');
+        refreshActiveView(true);
+      });
+      document.getElementById('nav-student-btn').addEventListener('click', () => {
+        if (activeRole !== 'teacher') return;
+        showView('student');
+        refreshActiveView(true);
+      });
+      document.getElementById('btn-open-qr').addEventListener('click', openQrModal);
+      document.getElementById('btn-go-home').addEventListener('click', returnHome);
+      document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+        if (soundEnabled) playTone(['C5']);
+      });
+
+      // Builder controls
+      document.getElementById('btn-builder-back').addEventListener('click', () => {
+        if (isEditingExistingRoom && activeRoomCode) {
+          showView('teacher');
+          refreshActiveView(true);
+        } else {
+          returnHome();
+        }
+      });
+      document.querySelectorAll('.template-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyBuilderTemplate(btn.dataset.template, true));
+      });
+      document.getElementById('btn-regen-code').addEventListener('click', () => {
+        if (!isEditingExistingRoom) {
+          document.getElementById('builder-room-code').value = generateRoomCode();
+        }
+      });
+      document.getElementById('btn-regen-pin').addEventListener('click', () => {
+        document.getElementById('builder-room-pin').value = generateTeacherPin();
+      });
+      document.getElementById('btn-add-question').addEventListener('click', () => {
+        builderQuestions.push({
+          id: `q-${Date.now()}-${builderQuestions.length + 1}`,
+          prompt: '',
+          options: ['', ''],
+          requireReason: true
+        });
+        renderBuilderQuestions();
+      });
+
+      document.getElementById('room-builder-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const saveBtn = document.getElementById('btn-save-room');
+        const title = document.getElementById('builder-room-title').value.trim();
+        const code = normalizeRoomCode(document.getElementById('builder-room-code').value);
+        const rawPin = document.getElementById('builder-room-pin').value.trim();
+
+        if (!title) {
+          showToast('請輸入觀測站名稱喔！', 'warning');
+          document.getElementById('builder-room-title').focus();
+          return;
+        }
+        if (!code) {
+          showToast('請輸入有效的連線代碼喔！', 'warning');
+          document.getElementById('builder-room-code').focus();
+          return;
+        }
+        if (!isEditingExistingRoom && code === DEMO_ROOM_CODE) {
+          showToast('DEMO-AI 是內建範例代碼，請換一個代碼喔！', 'warning');
+          return;
+        }
+        if (!isEditingExistingRoom && (rawPin.length < 4 || rawPin.length > 12)) {
+          showToast('主播管理密碼請設定 4～12 碼英數字喔！', 'warning');
+          document.getElementById('builder-room-pin').focus();
+          return;
+        }
+        if (isEditingExistingRoom && code !== DEMO_ROOM_CODE && rawPin && (rawPin.length < 4 || rawPin.length > 12)) {
+          showToast('新密碼請設定 4～12 碼英數字，或留空維持原密碼！', 'warning');
+          document.getElementById('builder-room-pin').focus();
+          return;
+        }
+
+        // Validate questions
+        const cleanedQuestions = [];
+        for (let i = 0; i < builderQuestions.length; i++) {
+          const q = builderQuestions[i];
+          const prompt = String(q.prompt || '').trim();
+          const options = q.options.map((o) => String(o || '').trim()).filter(Boolean);
+          if (!prompt) {
+            showToast(`第 ${i + 1} 題的題目內容還沒填寫喔！`, 'warning');
+            return;
+          }
+          if (options.length < 2) {
+            showToast(`第 ${i + 1} 題至少需要 2 個有效選項喔！`, 'warning');
+            return;
+          }
+          cleanedQuestions.push({
+            id: q.id || `q-${Date.now()}-${i + 1}`,
+            prompt,
+            options,
+            requireReason: true
+          });
+        }
+
+        saveBtn.disabled = true;
+        const originalText = saveBtn.textContent;
+        saveBtn.textContent = '儲存中...';
+
+        try {
+          let existingRoom = isEditingExistingRoom ? roomsMap.get(code) : null;
+          if (!isEditingExistingRoom) {
+            const collision = await fetchSingleRoom(code);
+            if (collision) {
+              showToast(`連線代碼「${code}」已存在，請點骰子換一組新代碼！`, 'warning');
+              return;
+            }
+          }
+
+          let teacherPinHash = existingRoom?.teacherPinHash || '';
+          if (code !== DEMO_ROOM_CODE && rawPin) {
+            teacherPinHash = await hashTeacherPin(code, rawPin);
+            activeTeacherPinByRoom.set(code, rawPin);
+          }
+
+          let dispatchMode = existingRoom?.dispatchMode || 'paused';
+          let dispatchedQuestionId = existingRoom?.dispatchedQuestionId || '';
+
+          if (!isEditingExistingRoom) {
+            const initMode = document.querySelector('input[name="builder-init-dispatch"]:checked')?.value || 'paused';
+            if (initMode === 'single_first') {
+              dispatchMode = 'single';
+              dispatchedQuestionId = cleanedQuestions[0].id;
+            } else if (initMode === 'all') {
+              dispatchMode = 'all';
+              dispatchedQuestionId = '';
+            } else {
+              dispatchMode = 'paused';
+              dispatchedQuestionId = '';
+            }
+          } else if (dispatchMode === 'single' && !cleanedQuestions.some((q) => q.id === dispatchedQuestionId)) {
+            dispatchMode = 'paused';
+            dispatchedQuestionId = '';
+          }
+
+          await persistRoom({
+            roomCode: code,
+            title,
+            questions: cleanedQuestions,
+            ownerUid: existingRoom?.ownerUid || getCurrentOwnerId(),
+            teacherPinHash,
+            dispatchMode,
+            dispatchedQuestionId,
+            dispatchUpdatedAt: Date.now(),
+            createdAt: existingRoom?.createdAt || Date.now()
+          });
+
+          playTone(['C5', 'E5', 'G5']);
+          if (isEditingExistingRoom) {
+            showToast('題目與設定已更新！', 'success');
+            showView('teacher');
+            refreshActiveView(true);
+          } else {
+            showToast(`觀測站「${code}」已開啟！快點「分享 / QR」邀請學生連線吧`, 'success');
+            enterRoom(code, 'teacher');
+          }
+        } finally {
+          saveBtn.disabled = false;
+          saveBtn.textContent = originalText;
+        }
+      });
+
+      // Student identity & next-student modal
+      document.getElementById('student-nickname-input').addEventListener('input', (e) => {
+        studentNicknameEdited = true;
+        if (e.target.value.trim()) setNicknameErrorState(false);
+      });
+      document.getElementById('btn-next-student').addEventListener('click', () => {
+        document.getElementById('next-student-modal').classList.remove('hidden');
+      });
+      document.getElementById('next-student-modal-close').addEventListener('click', () => {
+        document.getElementById('next-student-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-cancel-next-student').addEventListener('click', () => {
+        document.getElementById('next-student-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-confirm-next-student').addEventListener('click', switchToNextStudent);
+      document.getElementById('next-student-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'next-student-modal') e.currentTarget.classList.add('hidden');
+      });
+
+      // Teacher dashboard controls
+      document.getElementById('btn-edit-room').addEventListener('click', () => {
+        if (!activeRoomCode) return;
+        openBuilder(roomsMap.get(activeRoomCode));
+      });
+      document.getElementById('btn-toggle-blind').addEventListener('click', () => {
+        blindMode = !blindMode;
+        playTone(blindMode ? ['G4', 'E4'] : ['E5', 'G5']);
+        showToast(blindMode ? '📺 已進入廣告時間，票數與報告暫時隱藏' : '📡 已恢復播報，票數與觀測報告全部公開！', 'info');
+        const room = roomsMap.get(activeRoomCode);
+        if (room) renderTeacherDashboard(room);
+      });
+      document.querySelectorAll('.dtab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => switchDashboardTab(btn.dataset.dtab));
+      });
+      document.getElementById('btn-single-dispatch-this').addEventListener('click', () => {
+        const room = roomsMap.get(activeRoomCode);
+        if (!room || !selectedSingleQId) return;
+        const ds = getRoomDispatchState(room);
+        if (ds.mode === 'single' && ds.questionId === selectedSingleQId) return;
+        updateRoomDispatch(room.roomCode, 'single', selectedSingleQId);
+      });
+      document.getElementById('btn-random-reason').addEventListener('click', openRandomReasonModal);
+
+      // Compare controls
+      document.getElementById('compare-left-select').addEventListener('change', (e) => {
+        compareLeftQId = e.target.value;
+        const room = roomsMap.get(activeRoomCode);
+        if (room) renderCompareTab(room, getRoomResponses(room.roomCode));
+      });
+      document.getElementById('compare-right-select').addEventListener('change', (e) => {
+        compareRightQId = e.target.value;
+        const room = roomsMap.get(activeRoomCode);
+        if (room) renderCompareTab(room, getRoomResponses(room.roomCode));
+      });
+      document.getElementById('btn-swap-compare').addEventListener('click', () => {
+        const tmp = compareLeftQId;
+        compareLeftQId = compareRightQId;
+        compareRightQId = tmp;
+        const room = roomsMap.get(activeRoomCode);
+        if (room) renderCompareTab(room, getRoomResponses(room.roomCode));
+      });
+
+      // QR Modal controls
+      document.getElementById('qr-modal-close').addEventListener('click', () => {
+        document.getElementById('qr-modal').classList.add('hidden');
+      });
+      document.getElementById('qr-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'qr-modal') e.currentTarget.classList.add('hidden');
+      });
+      document.getElementById('btn-copy-room-code').addEventListener('click', () => {
+        if (copyTextToClipboard(activeRoomCode)) {
+          showToast(`已複製連線代碼「${activeRoomCode}」！`, 'success');
+        } else {
+          showToast(`連線代碼：${activeRoomCode}`, 'info');
+        }
+      });
+      document.getElementById('btn-copy-student-link').addEventListener('click', () => {
+        const url = getStudentShareUrl(activeRoomCode);
+        if (copyTextToClipboard(url)) {
+          showToast('已複製現場連線網址！快傳給學生吧 🔗', 'success');
+        } else {
+          showToast(`請手動分享代碼：${activeRoomCode}`, 'info');
+        }
+      });
+      document.getElementById('btn-toggle-qr-pin').addEventListener('click', () => {
+        qrPinRevealed = !qrPinRevealed;
+        updateQrTeacherPinDisplay();
+      });
+      document.getElementById('btn-copy-teacher-link').addEventListener('click', () => {
+        const url = getTeacherShareUrl(activeRoomCode);
+        if (copyTextToClipboard(url)) {
+          showToast('已複製主播專用返回網址！請妥善保存', 'success');
+        } else {
+          showToast('複製失敗，請手動收藏目前網址', 'warning');
+        }
+      });
+
+      // Random Reason Modal controls
+      document.getElementById('random-modal-close').addEventListener('click', () => {
+        document.getElementById('random-reason-modal').classList.add('hidden');
+      });
+      document.getElementById('random-modal-done').addEventListener('click', () => {
+        document.getElementById('random-reason-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-pick-another-reason').addEventListener('click', openRandomReasonModal);
+      document.getElementById('random-reason-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'random-reason-modal') e.currentTarget.classList.add('hidden');
+      });
+
+      // Pair Detail Modal controls
+      document.getElementById('pair-modal-close').addEventListener('click', () => {
+        document.getElementById('pair-detail-modal').classList.add('hidden');
+      });
+      document.getElementById('pair-modal-done').addEventListener('click', () => {
+        document.getElementById('pair-detail-modal').classList.add('hidden');
+      });
+      document.getElementById('pair-detail-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'pair-detail-modal') e.currentTarget.classList.add('hidden');
+      });
+
+      // Teacher Re-entry Modal controls
+      document.getElementById('teacher-reenter-modal-close').addEventListener('click', closeTeacherReenterModal);
+      document.getElementById('teacher-reenter-modal').addEventListener('click', (e) => {
+        if (e.target.id === 'teacher-reenter-modal') closeTeacherReenterModal();
+      });
+      document.getElementById('reenter-search-input').addEventListener('input', renderReenterRoomList);
+      document.getElementById('btn-reenter-back').addEventListener('click', () => {
+        selectedReenterRoomCode = '';
+        showReenterStep('select');
+      });
+
+      document.getElementById('reenter-manual-code-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('reenter-room-code');
+        const btn = document.getElementById('btn-reenter-find-code');
+        const code = normalizeRoomCode(input.value);
+        if (!code) {
+          showToast('請先輸入連線代碼喔！', 'warning');
+          input.focus();
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = '查詢中...';
+        try {
+          const room = await fetchSingleRoom(code);
+          if (!room) {
+            showToast(`找不到連線代碼「${code}」的觀測站，請確認代碼是否正確！`, 'warning');
+            return;
+          }
+          selectRoomForTeacherReenter(code);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '查詢並驗證 →';
+        }
+      });
+
+      document.getElementById('teacher-reenter-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const code = selectedReenterRoomCode;
+        const pin = document.getElementById('reenter-room-pin').value.trim();
+        const room = roomsMap.get(code);
+        if (!room) {
+          showToast('找不到這個觀測站，請重新查詢', 'warning');
+          showReenterStep('select');
+          return;
+        }
+        const enteredHash = await hashTeacherPin(code, pin);
+        if (room.teacherPinHash && enteredHash !== room.teacherPinHash) {
+          showToast('管理密碼不正確，請再確認一次！', 'warning');
+          document.getElementById('reenter-room-pin').focus();
+          return;
+        }
+        activeTeacherPinByRoom.set(code, pin);
+        closeTeacherReenterModal();
+        enterRoom(code, 'teacher');
+        showToast(`驗證成功！歡迎回到「${room.title}」主播室`, 'success');
+      });
+
+      // Escape key closes open modals
+      window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        ['qr-modal', 'random-reason-modal', 'pair-detail-modal', 'next-student-modal', 'teacher-reenter-modal'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el && !el.classList.contains('hidden')) {
+            el.classList.add('hidden');
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // 11. BOOTSTRAP ON WINDOW LOAD
+    // =========================================================================
+    window.onload = async function () {
+      bindEventListeners();
+      await initCloudSync();
+
+      let urlRoom = '';
+      let urlRole = '';
+      try {
+        const params = new URLSearchParams(window.location.search);
+        urlRoom = normalizeRoomCode(params.get('room') || '');
+        urlRole = (params.get('role') || '').trim().toLowerCase();
+      } catch (e) {
+        // Ignore URL parsing errors
+      }
+
+      if (urlRoom) {
+        if (urlRoom === DEMO_ROOM_CODE) {
+          enterRoom(DEMO_ROOM_CODE, urlRole === 'teacher' ? 'teacher' : 'student');
+          return;
+        }
+        const room = await fetchSingleRoom(urlRoom);
+        if (room) {
+          if (urlRole === 'teacher') {
+            handleTeacherUrlEntry(urlRoom);
+          } else {
+            enterRoom(urlRoom, 'student');
+          }
+          return;
+        }
+        showToast(`找不到連線代碼「${urlRoom}」的觀測站，已返回首頁`, 'warning');
+      }
+
+      showView('landing');
+      if (storageMode === 'cloud') {
+        subscribeOwnedRooms();
+      }
+    };
+  </script>
+</body>
+</html>
